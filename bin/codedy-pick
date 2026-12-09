@@ -226,6 +226,22 @@ ACCOUNT_HELPER = '/usr/local/bin/codedy-account'
 INDENT = 7
 
 
+# Tab titles of the picker's screens (the Codedy terminal shows no busy spinner for these;
+# keep in step with CODEDY_PICKER_TITLES in terminal/src/ptyxis-tab.c)
+SCREEN_TITLES = {'home': 'New Terminal', 'code': 'Choose Account', 'manage': 'Manage Accounts',
+                 'account': 'Edit Account'}
+
+
+def set_tab_title(title):
+    """OSC 0 for any terminal and the Codedy termprop (see bin/codedy-run)."""
+    title = title.replace(';', '').replace('\\', '')
+    try:
+        os.write(sys.stdout.fileno(),
+                 f'\033]0;{title}\007\033]666;vte.ext.codedy.title={title}\033\\'.encode())
+    except OSError:
+        pass
+
+
 class Picker:
     """Screens: home (Code / Manage accounts / Plain terminal), every account to code with
     ('code'), every account to manage plus "Add account" per CLI ('manage'), and what to do
@@ -474,6 +490,10 @@ class Picker:
         return out
 
     def draw(self):
+        tab_title = SCREEN_TITLES.get(self.screen_name, 'New Terminal')
+        if tab_title != getattr(self, 'tab_title', None):
+            self.tab_title = tab_title
+            set_tab_title(tab_title)
         self.screen.erase()
         height, _ = self.screen.getmaxyx()
         if self.screen_name == 'home':

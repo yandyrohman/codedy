@@ -39,7 +39,8 @@ No build step except the terminal; files are copied to system locations by `inst
   are symlinks back to root's files and are refreshed on every launch. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
 - Startup and every new tab run the same thing: `codedy-run` with no CLI, which shows the curses
-  picker `bin/codedy-pick` in the tab (tab title "New Tab"). Home screen (the icon's mascot as
+  picker `bin/codedy-pick` in the tab. The picker retitles the tab per screen (`SCREEN_TITLES`:
+  New Terminal / Choose Account / Manage Accounts / Edit Account; OSC 0 + the codedy termprop). Home screen (the icon's mascot as
   half-block pixel art, `MASCOT`, at the top left when the tab is at least 20 rows × 56 columns:
   the ">" eye blinks every 2.5–5 s, sometimes twice, the "_" blinks like a cursor; the screen
   redraws every 100 ms there; greeting by the hour with the desktop user's first name, plus date
@@ -141,8 +142,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the
   title is the account for CLIs and the folder (tab subtitle) for plain "Terminal" tabs
   (`ptyxis_tab_dup_codedy_detail`).
-- Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title other than
-  "New Tab"/"Codedy"/"Terminal") get a braille spinner before the title while the screen keeps changing for
+- Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title not one of
+  the picker's screen titles, "Codedy" or "Terminal": `not_cli` in `codedy_title_changed_cb`) get a braille spinner before the title while the screen keeps changing for
   over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished
   while hidden shows "✓ " until it is mapped again.
 - `restore-session` defaults to false (every launch is a clean window). No pinned tabs: Pin/Unpin are

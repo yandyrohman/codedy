@@ -1124,7 +1124,7 @@ codedy_open_tab_with (PtyxisWindow *self,
 
   /* The title follows the CLI codedy-run reports (see ptyxis-tab.c) */
   ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, argument, NULL });
-  ptyxis_tab_set_title_prefix (tab, "New Tab");
+  ptyxis_tab_set_title_prefix (tab, "New Terminal");
   ptyxis_tab_set_ignore_osc_title (tab, TRUE);
 
   ptyxis_window_add_tab (self, tab);

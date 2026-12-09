@@ -1662,9 +1662,14 @@ codedy_title_changed_cb (PtyxisTab   *self,
 
   if (value != NULL && value[0] != 0)
     {
-      /* The picker ("New Tab") and plain shells ("Terminal") get no spinner */
-      self->codedy_cli = !g_str_equal (value, "New Tab") && !g_str_equal (value, "Codedy") &&
-                         !g_str_equal (value, "Terminal");
+      /* The picker's screens (SCREEN_TITLES in bin/codedy-pick; its mascot animates) and plain
+       * shells ("Terminal") get no spinner */
+      static const char * const not_cli[] = {
+        "New Terminal", "Choose Account", "Manage Accounts", "Edit Account",
+        "New Tab", "Codedy", "Terminal", NULL
+      };
+
+      self->codedy_cli = !g_strv_contains (not_cli, value);
       if (!self->codedy_cli)
         {
           g_clear_handle_id (&self->codedy_spin_source, g_source_remove);
