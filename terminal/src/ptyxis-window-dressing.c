@@ -174,7 +174,8 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
        * active tab and the hover pill are painted from non-overlapping gradient layers (GTK clips
        * all background layers alike, and drawn corners come out smoother than an inset shadow):
        *   active tab: body inside the side borders with 10px rounded top corners, running into
-       *               the terminal, plus a concave 12×18px "foot" in each side border at the bottom;
+       *               the terminal, plus a concave 12×18px "foot" in each side border, ending
+       *               level (tangent) at the 2px terminal band, at the bottom;
        *   hover pill: level with the active tab: the body's width and top, 6px short of the
        *               bottom (style.css pads the bottom by as much more, so the title sits in
        *               the middle of the pill), 10px corners.
@@ -186,7 +187,7 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
         g_string_append_printf (string,
                                 "window.%s .window-contents tabbar .box { background-color: %s; padding-bottom: 0; border: none;"
                                 " box-shadow: inset 0 -2px %s; }\n"
-                                "window.%s .window-contents tabbar tabbox { padding-bottom: 0; }\n"
+                                "window.%s .window-contents tabbar tabbox { padding-bottom: 0; padding-left: 12px; padding-right: 12px; }\n"
                                 "window.%s .window-contents tabbar tabbox > tabboxchild { border-radius: 0; }\n"
                                 "window.%s .window-contents tabbar tab { transition: none; }\n",
                                 self->css_class, titlebar_bg, c,
@@ -205,7 +206,7 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
                                 " linear-gradient(%s, %s), linear-gradient(%s, %s), linear-gradient(%s, %s);"
                                 " background-size: 12px 18px, 12px 18px, 10px 10px, 10px 10px,"
                                 " calc(100%% - 44px) 100%%, 10px calc(100%% - 10px), 10px calc(100%% - 10px);"
-                                " background-position: 0%% 100%%, 100%% 100%%, 12px 0, calc(100%% - 12px) 0,"
+                                " background-position: 0%% calc(100%% - 2px), 100%% calc(100%% - 2px), 12px 0, calc(100%% - 12px) 0,"
                                 " 50%% 0, 12px 100%%, calc(100%% - 12px) 100%%;"
                                 " background-repeat: no-repeat; background-origin: border-box; background-clip: border-box; }\n",
                                 self->css_class, self->css_class,
