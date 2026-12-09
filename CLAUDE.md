@@ -126,7 +126,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   gradients (bar colour); otherwise titles showed through. Opening/closing tabs (narrower
   than the widest) get opacity (width ratio)³, so a closing tab doesn't slide over its neighbour.
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
-  ☰ → Accounts… = `win.open-accounts`.
+  ☰ → Accounts… = `win.open-accounts`. Ctrl+Left / Ctrl+Right switch to the tab on the left /
+  right (fixed `GtkShortcut`s in `ptyxis-window.ui` → `page.previous`/`page.next`, wrapping; they
+  take those keys from the shell's word movement), besides Ctrl+Page Up/Down.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
