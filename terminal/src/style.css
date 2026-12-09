@@ -177,4 +177,4 @@ window.has-tab-bar .visual-bell-area {
 }
 
 /* Codedy: room for the account line under a tab title */
-tabbar tab { min-height: 40px; }
+tabbar tab { min-height: 40px; padding-left: 12px; }

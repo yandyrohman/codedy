@@ -904,7 +904,8 @@ ptyxis_window_new_terminal_action (GtkWidget  *widget,
 #define CODEDY_ACCOUNTS "/usr/local/bin/codedy-accounts"
 
 static void
-codedy_open_tab (PtyxisWindow *self)
+codedy_open_tab_with (PtyxisWindow *self,
+                      const char   *argument)
 {
   g_autoptr(PtyxisProfile) profile = NULL;
   PtyxisTab *active_tab;
@@ -932,13 +933,28 @@ codedy_open_tab (PtyxisWindow *self)
     }
 
   /* The title follows the CLI codedy-run reports (see ptyxis-tab.c) */
-  ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, NULL });
+  ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, argument, NULL });
   ptyxis_tab_set_title_prefix (tab, "New Tab");
   ptyxis_tab_set_ignore_osc_title (tab, TRUE);
 
   ptyxis_window_add_tab (self, tab);
   ptyxis_window_set_active_tab (self, tab);
   ptyxis_tab_grab_focus (tab);
+}
+
+static void
+codedy_open_tab (PtyxisWindow *self)
+{
+  codedy_open_tab_with (self, NULL);
+}
+
+/* The gear in the header: a new tab that starts on "Manage accounts" */
+static void
+ptyxis_window_manage_accounts_action (GtkWidget  *widget,
+                                      const char *action_name,
+                                      GVariant   *param)
+{
+  codedy_open_tab_with (PTYXIS_WINDOW (widget), "--manage");
 }
 
 static void
@@ -1867,8 +1883,10 @@ ptyxis_window_update_menu_visibility (PtyxisWindow *self)
                                  "win.set-profile",
                                  n_profiles > 1);
 
-  gtk_widget_set_visible (GTK_WIDGET (self->new_terminal_separator), visible);
-  gtk_widget_set_visible (GTK_WIDGET (self->new_terminal_menu_button), visible);
+  /* Codedy: the header button is the accounts gear; profiles/containers menu stays hidden */
+  (void) visible;
+  gtk_widget_set_visible (GTK_WIDGET (self->new_terminal_separator), FALSE);
+  gtk_widget_set_visible (GTK_WIDGET (self->new_terminal_menu_button), FALSE);
 }
 
 static void
@@ -2652,6 +2670,7 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_install_action (widget_class, "win.new-tab", "(ss)", ptyxis_window_new_tab_action);
   gtk_widget_class_install_action (widget_class, "win.new-tab-picker", NULL, ptyxis_window_new_tab_picker_action);
   gtk_widget_class_install_action (widget_class, "win.open-accounts", NULL, ptyxis_window_open_accounts_action);
+  gtk_widget_class_install_action (widget_class, "win.manage-accounts", NULL, ptyxis_window_manage_accounts_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette", "s", ptyxis_window_session_palette_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette-dialog", NULL, ptyxis_window_session_palette_dialog_action);
   gtk_widget_class_install_action (widget_class, "win.new-window", "(ss)", ptyxis_window_new_window_action);

@@ -88,8 +88,12 @@ modified. Built with app id / gschema `io.github.yandyrohman.Codedy` (settings p
 `/io/github/yandyrohman/Codedy/`) into `/usr/local/lib/codedy/terminal`, so the system `ptyxis`
 is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIRS` and runs it.
 
-- New tab: the "+" button, the new-tab shortcut and ☰ → New Tab call `win.new-tab-picker`
-  (`codedy_open_tab`: a tab running `codedy-run`, i.e. the picker).
+- New tab: the "+" at the right end of the tab bar (AdwTabBar `end-action-widget`), the new-tab
+  shortcut and ☰ → New Tab call `win.new-tab-picker` (`codedy_open_tab`: a tab running
+  `codedy-run`, i.e. the picker). The gear at the header's left (`new_terminal_button`) is
+  `win.manage-accounts`: a tab running `codedy-run --manage` (picker starts on Manage accounts);
+  the profiles/containers menu next to it is always hidden. Tabs don't expand (`expand-tabs`
+  false → at most 220px, libadwaita's MAX_TAB_WIDTH_NON_EXPAND).
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch

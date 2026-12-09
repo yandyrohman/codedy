@@ -7,6 +7,11 @@
 # The app icon, the terminal's new-tab menu and the dashboard start CLIs here.
 
 cli=
+start=
+if [ "${1:-}" = --manage ]; then   # the gear in the terminal's header
+    start=--manage
+    shift
+fi
 case "${1:-}" in
     ""|-*) ;;
     *) cli="$1"; shift ;;
@@ -52,7 +57,7 @@ set_account() {
 if [ -z "$login" ] && [ -z "$account" ]; then
     set_title "New Tab"
     choice="$(mktemp)"
-    if ! /usr/local/bin/codedy-pick $cli "$choice"; then
+    if ! /usr/local/bin/codedy-pick $start $cli "$choice"; then
         rm -f "$choice"
         exit 0
     fi

@@ -419,19 +419,21 @@
                             </style>
                             <child>
                               <object class="GtkButton" id="new_terminal_button">
-                                <property name="icon-name">tab-new-symbolic</property>
-                                <property name="tooltip-text">New Tab</property>
-                                <property name="action-name">win.new-tab-picker</property>
+                                <property name="icon-name">emblem-system-symbolic</property>
+                                <property name="tooltip-text">Manage Accounts</property>
+                                <property name="action-name">win.manage-accounts</property>
                                 <property name="focus-on-click">false</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkSeparator" id="new_terminal_separator">
                                 <property name="orientation">vertical</property>
+                                <property name="visible">false</property>
                               </object>
                             </child>
                             <child>
                               <object class="GtkMenuButton" id="new_terminal_menu_button">
+                                <property name="visible">false</property>
                                 <property name="tooltip-text" translatable="yes">Show Profiles and Containers</property>
                                 <child>
                                   <object class="GtkImage">
@@ -667,6 +669,19 @@
                 <property name="autohide">false</property>
                 <property name="visible">false</property>
                 <property name="view">tab_view</property>
+                <!-- Codedy: tabs at most 220px wide, like a browser, with "+" at the end -->
+                <property name="expand-tabs">false</property>
+                <property name="end-action-widget">
+                  <object class="GtkButton">
+                    <property name="icon-name">list-add-symbolic</property>
+                    <property name="tooltip-text">New Tab</property>
+                    <property name="action-name">win.new-tab-picker</property>
+                    <property name="focus-on-click">false</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </property>
               </object>
             </child>
             <property name="content">
