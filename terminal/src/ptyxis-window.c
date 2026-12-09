@@ -529,15 +529,14 @@ codedy_tab_label_notify_cb (GtkLabel   *label,
   codedy_tab_label_apply (label);
 }
 
-static gboolean
+/* AdwTab turns its tooltip back on whenever the title changes: turn it off again */
+static void
 codedy_no_tooltip_cb (GtkWidget  *widget,
-                      int         x,
-                      int         y,
-                      gboolean    keyboard,
-                      GtkTooltip *tooltip,
+                      GParamSpec *pspec,
                       gpointer    user_data)
 {
-  return FALSE;
+  if (gtk_widget_get_has_tooltip (widget))
+    gtk_widget_set_has_tooltip (widget, FALSE);
 }
 
 /* Tabs and their close buttons show no tooltips (the title is on the tab already) */
@@ -548,13 +547,17 @@ codedy_tab_silence_tooltips (GtkWidget *tab)
     return;
 
   g_object_set_data (G_OBJECT (tab), "codedy-no-tooltip", GINT_TO_POINTER (1));
-  g_signal_connect (tab, "query-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+  g_signal_connect (tab, "notify::has-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+  codedy_no_tooltip_cb (tab, NULL, NULL);
 
   for (GtkWidget *child = gtk_widget_get_first_child (tab);
        child != NULL;
        child = gtk_widget_get_next_sibling (child))
     if (GTK_IS_BUTTON (child))
-      g_signal_connect (child, "query-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+      {
+        g_signal_connect (child, "notify::has-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+        codedy_no_tooltip_cb (child, NULL, NULL);
+      }
 }
 
 static void
