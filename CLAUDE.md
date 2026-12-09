@@ -94,7 +94,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   `win.manage-accounts`: a tab running `codedy-run --manage` (picker starts on Manage accounts);
   the profiles/containers menu next to it is always hidden. Tabs are 260px (`CODEDY_TAB_WIDTH`):
   they expand, and `codedy_tab_width_tick` sizes `codedy_tab_spacer` (after "+", in the tab bar's
-  end-action box) to take the rest; libadwaita's non-expanding cap (220px) can't be changed.
+  end-action box) to take the rest. It measures the normal tabs' `tabboxchild`ren each frame (widest =
+  a fully open tab, so it follows open/close animations without the other tabs wobbling); the
+  pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch

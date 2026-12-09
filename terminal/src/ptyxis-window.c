@@ -610,14 +610,16 @@ codedy_tab_bar_sync_idle (gpointer data)
 }
 
 /* Tabs CODEDY_TAB_WIDTH wide, like a browser (libadwaita caps non-expanding tabs at 220px):
- * the tabs expand, and a spacer after "+" takes whatever the bar has beyond that width. Each
- * frame the spacer is corrected by the difference; with many tabs it shrinks to 0 and the
- * tabs share the bar as usual. */
-#define CODEDY_TAB_WIDTH   260
-#define CODEDY_TAB_SPACING 3   /* SPACING in adw-tab-box.c */
+ * the tabs expand, and a spacer after "+" takes whatever the bar has beyond that width.
+ * Each frame the tab box's children are measured: a fully open tab is the widest, so the
+ * tabs' total is Σ open-progress × that width; the spacer is corrected so the widest is
+ * CODEDY_TAB_WIDTH. That follows libadwaita's open/close animations, so the other tabs don't
+ * wobble. With many tabs the spacer shrinks to 0 and the tabs share the bar as usual. */
+#define CODEDY_TAB_WIDTH 260
 
 static GtkWidget *
-codedy_find_scrolled (GtkWidget *widget)
+codedy_find_css (GtkWidget  *widget,
+                 const char *name)
 {
   for (GtkWidget *child = gtk_widget_get_first_child (widget);
        child != NULL;
@@ -625,13 +627,36 @@ codedy_find_scrolled (GtkWidget *widget)
     {
       GtkWidget *found;
 
-      if (GTK_IS_SCROLLED_WINDOW (child))
-        {
-          /* The pinned tabs' box comes first and is usually empty */
-          if (gtk_widget_get_width (child) > 0 || gtk_widget_get_next_sibling (child) == NULL)
-            return child;
-          continue;
-        }
+      if (g_strcmp0 (gtk_widget_get_css_name (child), name) == 0)
+        return child;
+      if ((found = codedy_find_css (child, name)))
+        return found;
+    }
+
+  return NULL;
+}
+
+static GtkWidget *
+codedy_find_scrolled (GtkWidget *widget)
+{
+  GtkWidget *last = NULL;
+
+  /* AdwTabBar has two: the pinned tabs' first, then the normal tabs' */
+  for (GtkWidget *child = gtk_widget_get_first_child (widget);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    if (GTK_IS_SCROLLED_WINDOW (child))
+      last = child;
+
+  if (last != NULL)
+    return last;
+
+  for (GtkWidget *child = gtk_widget_get_first_child (widget);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    {
+      GtkWidget *found;
+
       if ((found = codedy_find_scrolled (child)))
         return found;
     }
@@ -645,24 +670,38 @@ codedy_tab_width_tick (GtkWidget     *widget,
                        gpointer       user_data)
 {
   PtyxisWindow *self = user_data;
-  GtkWidget *scrolled;
-  int n, want, have, spacer, next;
+  GtkWidget *scrolled, *box;
+  int total = 0, widest = 0, spacer, target, next;
 
-  if (self->tab_view == NULL || self->codedy_tab_spacer == NULL ||
+  if (self->codedy_tab_spacer == NULL ||
       !gtk_widget_get_mapped (widget) ||
-      !(scrolled = codedy_find_scrolled (widget)))
+      !(scrolled = codedy_find_scrolled (widget)) ||
+      !(box = codedy_find_css (scrolled, "tabbox")))
     return G_SOURCE_CONTINUE;
 
-  n = adw_tab_view_get_n_pages (self->tab_view) - adw_tab_view_get_n_pinned_pages (self->tab_view);
-  if (n <= 0)
+  for (GtkWidget *child = gtk_widget_get_first_child (box);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    {
+      int w;
+
+      if (g_strcmp0 (gtk_widget_get_css_name (child), "tabboxchild") != 0 ||
+          !gtk_widget_get_visible (child))
+        continue;
+      w = gtk_widget_get_width (child);
+      total += w;
+      widest = MAX (widest, w);
+    }
+
+  if (widest <= 0)
     return G_SOURCE_CONTINUE;
 
-  want = n * CODEDY_TAB_WIDTH + (n + 1) * CODEDY_TAB_SPACING;
-  have = gtk_widget_get_width (scrolled);
+  target = (int) ((double) total * CODEDY_TAB_WIDTH / widest + .5);
   gtk_widget_get_size_request (self->codedy_tab_spacer, &spacer, NULL);
-  next = MAX (0, MAX (spacer, 0) + have - want);
+  spacer = MAX (spacer, 0);
+  next = MAX (0, spacer + total - target);
 
-  if (next != MAX (spacer, 0) && ABS (have - want) > 1)
+  if (ABS (next - spacer) > 1)
     gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
 
   return G_SOURCE_CONTINUE;
