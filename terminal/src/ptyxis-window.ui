@@ -859,18 +859,6 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Pin Tab</attribute>
-        <attribute name="action">tab.pin</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-      <item>
-        <attribute name="label" translatable="yes">Un_pin Tab</attribute>
-        <attribute name="action">tab.unpin</attribute>
-        <attribute name="hidden-when">action-disabled</attribute>
-      </item>
-    </section>
-    <section>
-      <item>
         <attribute name="id">set-title</attribute>
         <attribute name="label">_Rename…</attribute>
         <attribute name="action">win.set-title</attribute>

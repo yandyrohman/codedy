@@ -145,7 +145,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   "New Tab"/"Codedy"/"Terminal") get a braille spinner before the title while the screen keeps changing for
   over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished
   while hidden shows "✓ " until it is mapped again.
-- `restore-session` defaults to false (every launch is a clean window).
+- `restore-session` defaults to false (every launch is a clean window). No pinned tabs: Pin/Unpin are
+  gone from the tab menu, `tab.pin` is disabled, and pinned tabs saved by older versions are
+  neither kept nor restored (`ptyxis-session.c`).
 - Themes: only the built-in palettes in `terminal/src/palettes/` (listed in `ptyxis.gresource.xml`),
   all dark and `Primary=true`, ordered by their `Order=` key. Default `ubuntu`. Without
   `TitlebarBackground` the titlebar is the background shaded 1.25×, which on near-black themes

@@ -1351,7 +1351,8 @@ ptyxis_window_tab_pin_action (GtkWidget  *widget,
       !(tab_page = adw_tab_view_get_page (self->tab_view, GTK_WIDGET (tab))))
     return;
 
-  adw_tab_view_set_page_pinned (self->tab_view, tab_page, TRUE);
+  /* Codedy: no pinned tabs */
+  (void)tab_page;
 }
 
 static void
@@ -1382,8 +1383,10 @@ ptyxis_window_set_tab_pinned (PtyxisWindow *self,
   g_return_if_fail (PTYXIS_IS_WINDOW (self));
   g_return_if_fail (PTYXIS_IS_TAB (tab));
 
+  /* Codedy: no pinned tabs (a pinned tab from an old session comes back unpinned) */
   if ((tab_page = adw_tab_view_get_page (self->tab_view, GTK_WIDGET (tab))))
-    adw_tab_view_set_page_pinned (self->tab_view, tab_page, pinned);
+    adw_tab_view_set_page_pinned (self->tab_view, tab_page, FALSE);
+  (void)pinned;
 }
 
 static void
@@ -2454,7 +2457,7 @@ ptyxis_window_selected_page_notify_pinned_cb (PtyxisWindow *self,
 
   pinned = adw_tab_page_get_pinned (page);
 
-  gtk_widget_action_set_enabled (GTK_WIDGET (self), "tab.pin", !pinned);
+  gtk_widget_action_set_enabled (GTK_WIDGET (self), "tab.pin", FALSE);
   gtk_widget_action_set_enabled (GTK_WIDGET (self), "tab.unpin", pinned);
 }
 

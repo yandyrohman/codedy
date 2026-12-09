@@ -73,7 +73,7 @@ ptyxis_session_save (PtyxisApplication *app)
 
               g_assert (ADW_IS_TAB_PAGE (page));
 
-              pinned = adw_tab_page_get_pinned (page);
+              pinned = FALSE; /* Codedy: no pinned tabs */
 
               if (restore_session || pinned)
                 {
@@ -219,8 +219,8 @@ ptyxis_session_restore (PtyxisApplication *app,
           if (!g_variant_lookup (tab, "container", "&s", &container))
             container = NULL;
 
-          if (!g_variant_lookup (tab, "pinned", "b", &pinned))
-            pinned = FALSE;
+          /* Codedy: no pinned tabs; ones saved by older versions are not restored */
+          pinned = FALSE;
 
           if (!pinned && !restore_session)
             continue;
