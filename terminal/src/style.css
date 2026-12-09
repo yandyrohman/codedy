@@ -183,7 +183,7 @@ tabbar tab {
   border-color: transparent;
   border-width: 0 12px;
   /* The side borders hold the active tab's feet; let neighbours overlap them */
-  margin: 0 -8px;
+  margin: 0 -10px;
   /* bottom = top + the 6px under the hover pill, so titles sit mid-pill; the 6px above the
    * tabs (tabbox padding) matches the 6px under the pill */
   padding: 5px 8px 11px 10px;
