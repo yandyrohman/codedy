@@ -491,7 +491,7 @@ codedy_tab_label_apply (GtkLabel *label)
     gtk_label_set_xalign (label, 0.0f);
     /* AdwTab centres a title narrower than the tab: ask for more room than there is, so it
      * starts at the left edge (the fading label clips it) */
-    gtk_label_set_width_chars (label, 200);
+    gtk_label_set_width_chars (label, 1000);
   }
 
   if (account != NULL)

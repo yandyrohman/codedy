@@ -97,7 +97,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   of the window Preferences is transient for.
 - Tab title: double-click → `win.set-title` (`ptyxis-title-dialog`). The tab bar is shown even with
   one tab (`update_visible_and_maybe_close`), so the account line and spinner are always visible.
-  Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 200, because AdwTab
+  Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 1000, because AdwTab
   centres a title narrower than the tab). The window/header title is always "Codedy"
   (`ptyxis-window.ui` AdwWindowTitle, `bind_title_cb`).
 - Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title other than
