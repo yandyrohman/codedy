@@ -529,6 +529,34 @@ codedy_tab_label_notify_cb (GtkLabel   *label,
   codedy_tab_label_apply (label);
 }
 
+static gboolean
+codedy_no_tooltip_cb (GtkWidget  *widget,
+                      int         x,
+                      int         y,
+                      gboolean    keyboard,
+                      GtkTooltip *tooltip,
+                      gpointer    user_data)
+{
+  return FALSE;
+}
+
+/* Tabs and their close buttons show no tooltips (the title is on the tab already) */
+static void
+codedy_tab_silence_tooltips (GtkWidget *tab)
+{
+  if (g_object_get_data (G_OBJECT (tab), "codedy-no-tooltip") != NULL)
+    return;
+
+  g_object_set_data (G_OBJECT (tab), "codedy-no-tooltip", GINT_TO_POINTER (1));
+  g_signal_connect (tab, "query-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+
+  for (GtkWidget *child = gtk_widget_get_first_child (tab);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    if (GTK_IS_BUTTON (child))
+      g_signal_connect (child, "query-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
+}
+
 static void
 codedy_tab_bar_walk (GtkWidget *widget)
 {
@@ -539,6 +567,8 @@ codedy_tab_bar_walk (GtkWidget *widget)
       if (g_str_equal (G_OBJECT_TYPE_NAME (child), "AdwFadingLabel"))
         {
           GtkWidget *inner = gtk_widget_get_first_child (child);
+
+          codedy_tab_silence_tooltips (widget);
 
           if (GTK_IS_LABEL (inner))
             {

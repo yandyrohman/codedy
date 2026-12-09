@@ -104,9 +104,12 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 1000, because AdwTab
   centres a title narrower than the tab). The window/header title is always "Codedy"
   (`ptyxis-window.ui` AdwWindowTitle without subtitle, `bind_title_cb`). Browser-like tabs
-  (`ptyxis-window-dressing.c` + `style.css`): every tab has a 4px transparent border; the active
-  tab fills it in the terminal's colour and runs into the terminal (rounded top, also with a single
-  tab), an inactive tab shows a rounded pill inside it on hover (padding-box), so nothing moves.
+  (`ptyxis-window-dressing.c` + `style.css`): every tab has 8px transparent side borders. The active
+  tab (also a single tab) is painted with gradient layers only (GTK clips all background layers
+  alike): body with rounded top running into the terminal, concave "feet" in the side borders;
+  `tabboxchild` radius 0 so nothing clips them. An inactive tab on hover: padding-box pill framed by
+  an inset shadow in the bar colour, so it floats and nothing moves. Tabs and their buttons show no
+  tooltips (`codedy_tab_silence_tooltips`); the "+" is a square `button.codedy-new-tab`.
   The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the
   title is the account for CLIs and the folder (tab subtitle) for plain "Terminal" tabs
   (`ptyxis_tab_dup_codedy_detail`).
