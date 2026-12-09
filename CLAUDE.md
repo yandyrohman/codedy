@@ -94,7 +94,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   and `win.interface-style` act on the active tab and are synced on tab switch
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
   of the window Preferences is transient for.
-- Tab title: double-click → `win.set-title` (`ptyxis-title-dialog`).
+- Tab title: double-click → `win.set-title` (`ptyxis-title-dialog`). The tab bar is shown even with
+  one tab (`update_visible_and_maybe_close`), so the account line and spinner are always visible.
 - Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title other than
   "Codedy"/"Terminal") get a braille spinner before the title while the screen keeps changing for
   over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished

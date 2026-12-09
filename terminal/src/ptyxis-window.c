@@ -421,7 +421,8 @@ update_visible_and_maybe_close (PtyxisWindow *self)
     }
 
   was_visible = gtk_widget_get_visible (GTK_WIDGET (self->tab_bar));
-  visible = !self->single_terminal_mode && n_pages > 1;
+  /* Codedy: the tab bar stays visible with a single tab too, for the account line and spinner */
+  visible = !self->single_terminal_mode && n_pages > 0;
 
   if (visible != was_visible)
     {
