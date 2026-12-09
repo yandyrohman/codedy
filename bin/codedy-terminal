@@ -4,6 +4,16 @@
 # its own theme and title. Falls back to the system Ptyxis when it is not built yet.
 PREFIX=/usr/local/lib/codedy/terminal
 
+# New windows open fullscreen (F11 leaves fullscreen); CODEDY_FULLSCREEN=0 turns this off
+if [ "${CODEDY_FULLSCREEN:-1}" = 1 ]; then
+    for arg in "$@"; do
+        if [ "$arg" = --new-window ]; then
+            set -- --fullscreen "$@"
+            break
+        fi
+    done
+fi
+
 if [ -x "$PREFIX/bin/ptyxis" ]; then
     export GSETTINGS_SCHEMA_DIR="$PREFIX/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
     export XDG_DATA_DIRS="$PREFIX/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
