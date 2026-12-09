@@ -151,4 +151,12 @@ void                ptyxis_tab_set_style_override                 (PtyxisTab    
                                                                    const char           *style);
 gboolean            ptyxis_tab_get_dark                           (PtyxisTab            *self);
 
+/* Codedy: codedy-run reports the CLI it opened and the account it uses with
+ * OSC 666 ; NAME=VALUE ST; the tab shows them as its title and, under it, the account.
+ */
+#define CODEDY_TERMPROP_TITLE   "vte.ext.codedy.title"
+#define CODEDY_TERMPROP_ACCOUNT "vte.ext.codedy.account"
+
+const char         *ptyxis_tab_get_codedy_account                 (PtyxisTab            *self);
+
 G_END_DECLS

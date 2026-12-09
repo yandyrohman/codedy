@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Picker shown inside a terminal tab before a CLI starts.
 
-    codedy-pick OUT_FILE           choose a CLI, then an account; writes "CLI ACCOUNT" to OUT_FILE
-                                   ("shell -" = plain terminal, ACCOUNT "new" = add an account)
-    codedy-pick CLI OUT_FILE       choose an account of CLI; writes "CLI ACCOUNT"
+    codedy-pick OUT_FILE           Code (any account of any CLI) / Add account / Plain terminal;
+                                   writes "CLI ACCOUNT" to OUT_FILE ("shell -" = plain terminal,
+                                   ACCOUNT "new" = add an account)
+    codedy-pick CLI OUT_FILE       choose an account of CLI only; writes "CLI ACCOUNT"
     codedy-pick CLI --list         prints the accounts once, without the interactive picker
     codedy-pick CLI --describe ID  prints a one-line description of an account
+    codedy-pick CLI --name ID      prints the account's name in Codedy (its email, unless renamed)
 
 Exits 1 when closed without a choice. Runs as the desktop user; reads
 /run/codedy/status.json and the names/last-used choices in ~/.config/codedy/accounts.json.
@@ -45,9 +47,9 @@ def load_prefs():
 
 def save_last(cli, account):
     prefs = load_prefs()
-    prefs['last_cli'] = cli
     if account not in ('new', '-'):
         prefs['last'][cli] = account
+        prefs['last_pick'] = [cli, account]
     os.makedirs(os.path.dirname(PREFS_FILE), exist_ok=True)
     tmp = PREFS_FILE + '.tmp'
     with open(tmp, 'w') as f:
@@ -162,25 +164,28 @@ def print_list(cli):
 
 
 CLI_ORDER = ['claude', 'codex', 'gemini', 'opencode']
+HOME = [
+    ('code', 'Code', 'Open Claude Code, Codex, Antigravity or OpenCode with one of your accounts'),
+    ('add', 'Add account', 'Sign in to another account of a CLI'),
+    ('shell', 'Plain terminal', 'A normal shell, as you'),
+]
 
 
 class Picker:
-    """Two screens: which CLI (skipped when one is given), then which account."""
+    """Screens: home (Code / Add account / Plain terminal), every account to code with, and
+    the CLI to add an account to. Given a CLI, it starts on that CLI's accounts."""
 
     def __init__(self, screen, cli=None):
         self.screen = screen
-        self.fixed = cli is not None
+        self.only = cli
         self.prefs = load_prefs()
         self.status = read_status()
         self.mtime = status_mtime()
         self.top = 0
-        self.cli = None
+        self.index = 0
+        self.screen_name = 'home'
         if cli:
-            self.enter_cli(cli)
-        else:
-            items = self.items()
-            last = self.prefs.get('last_cli')
-            self.index = items.index(last) if last in items else 0
+            self.open_screen('code')
         curses.curs_set(0)
         curses.use_default_colors()
         for pair, color in ((1, curses.COLOR_GREEN), (2, curses.COLOR_YELLOW), (3, curses.COLOR_RED),
@@ -191,29 +196,44 @@ class Picker:
 
     # ---- state ----
 
-    def enter_cli(self, cli):
-        self.cli = cli
-        self.top = 0
-        ids = [a['id'] for a in self.accounts()]
-        last = self.prefs['last'].get(cli)
-        self.index = ids.index(last) if last in ids else 0
+    def clis(self):
+        return [self.only] if self.only else CLI_ORDER
 
-    def back(self):
-        current = self.cli
-        self.cli = None
-        self.top = 0
-        self.index = self.items().index(current)
+    def accounts(self, cli):
+        return read_accounts(cli, self.status)[0]
 
     def entry(self, cli):
         return (self.status.get('clis') or {}).get(cli) or {}
 
-    def accounts(self, cli=None):
-        return read_accounts(cli or self.cli, self.status)[0]
-
     def items(self):
-        if self.cli is None:
-            return CLI_ORDER + ['shell']
-        return [a['id'] for a in self.accounts()] + ['new']
+        if self.screen_name == 'home':
+            return [key for key, _, _ in HOME]
+        if self.screen_name == 'add':
+            return list(self.clis())
+        items = [(cli, a['id']) for cli in self.clis() for a in self.accounts(cli)]
+        if self.only:
+            items.append((self.only, 'new'))
+        return items
+
+    def open_screen(self, name):
+        self.screen_name = name
+        self.top = 0
+        items = self.items()
+        if name == 'code':
+            last = self.prefs.get('last_pick')
+            last = tuple(last) if isinstance(last, list) else None
+            self.index = items.index(last) if last in items else 0
+        else:
+            self.index = 0
+
+    def back(self):
+        if self.only or self.screen_name == 'home':
+            return False
+        came_from = self.screen_name
+        self.screen_name = 'home'
+        self.top = 0
+        self.index = [key for key, _, _ in HOME].index(came_from)
+        return True
 
     def reload(self):
         current = self.items()[self.index]
@@ -237,9 +257,9 @@ class Picker:
         selected = i == self.index
         mark = '▸' if selected else ' '
         key = str(i + 1) if i < 9 else ' '
-        line = [(1, f'{mark} {key}  {text}', curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
+        line = [(2, f'{mark} {key}  {text}', curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
         if extra:
-            line.append((len(text) + 8, extra, curses.color_pair(4)))
+            line.append((len(text) + 9, extra, curses.color_pair(4)))
         return line
 
     def bar_line(self, x, label, percent, text):
@@ -249,57 +269,67 @@ class Picker:
                 (x + 9 + filled, '░' * (BAR - filled), curses.A_DIM),
                 (x + 10 + BAR, f'{percent:3.0f}%  {text}', 0)]
 
-    def cli_block(self, i, cli):
-        if cli == 'shell':
-            return [self.heading(i, 'Plain terminal')]
-        entry = self.entry(cli)
-        last = 'last used' if cli == self.prefs.get('last_cli') else None
-        lines = [self.heading(i, CLI_NAMES[cli], last)]
-        if entry and not entry.get('installed', True):
-            lines.append([(6, 'not installed; it is installed when you open it', curses.A_DIM)])
-            return lines
-        accounts = [a for a in self.accounts(cli) if a.get('signed_in')]
-        if not accounts:
-            lines.append([(6, 'no account signed in yet', curses.A_DIM)])
-        for account in accounts:
-            usage = usage_lines(cli, account)
-            short = '  '.join(f'{label} {percent:.0f}%' for label, percent, _ in usage if label)
-            lines.append([(6, f'• {title_of(cli, account, self.prefs)}', 0),
-                          (8 + min(len(title_of(cli, account, self.prefs)), 40) + 2, short, curses.A_DIM)])
-        return lines
-
-    def account_block(self, i, item):
-        if item == 'new':
-            selected = i == self.index
-            return [[(1, f'{"▸" if selected else " "} +  Add account…',
-                      curses.A_BOLD | (curses.A_REVERSE if selected else 0))]]
-        account = self.accounts()[i]
-        last = 'last used' if account['id'] == self.prefs['last'].get(self.cli) else None
-        lines = [self.heading(i, title_of(self.cli, account, self.prefs), last)]
-        detail = detail_of(self.cli, account, self.prefs)
-        if detail:
-            lines.append([(6, detail, curses.A_DIM)])
-        for label, percent, text in usage_lines(self.cli, account):
-            if label is None:
-                lines.append([(6, text, curses.A_DIM)])
-            else:
-                lines.append(self.bar_line(6, label, percent, text))
-        return lines
+    def blocks(self):
+        items = self.items()
+        out = []
+        if self.screen_name == 'home':
+            for i, (key, name, about) in enumerate(HOME):
+                out.append([self.heading(i, name), [(7, about, curses.A_DIM)]])
+            return out
+        if self.screen_name == 'add':
+            for i, cli in enumerate(items):
+                count = sum(1 for a in self.accounts(cli) if a.get('signed_in'))
+                about = f'{count} account' + ('' if count == 1 else 's') + ' signed in'
+                if not self.entry(cli).get('installed', True):
+                    about = 'not installed; it is installed first'
+                out.append([self.heading(i, CLI_NAMES[cli]), [(7, about, curses.A_DIM)]])
+            return out
+        last = self.prefs.get('last_pick')
+        previous_cli = None
+        for i, (cli, account_id) in enumerate(items):
+            lines = []
+            if cli != previous_cli and not self.only:
+                lines.append([(2, CLI_NAMES[cli].upper(), curses.color_pair(4) | curses.A_BOLD)])
+                previous_cli = cli
+            if account_id == 'new':
+                selected = i == self.index
+                lines.append([(2, f'{"▸" if selected else " "} +  Add account…',
+                               curses.A_BOLD | (curses.A_REVERSE if selected else 0))])
+                out.append(lines)
+                continue
+            account = next(a for a in self.accounts(cli) if a['id'] == account_id)
+            extra = 'last used' if last == [cli, account_id] else None
+            lines.append(self.heading(i, title_of(cli, account, self.prefs), extra))
+            detail = detail_of(cli, account, self.prefs)
+            if not self.entry(cli).get('installed', True):
+                detail = 'not installed; it is installed first'
+            if detail:
+                lines.append([(7, detail, curses.A_DIM)])
+            for label, percent, text in usage_lines(cli, account):
+                if label is None:
+                    lines.append([(7, text, curses.A_DIM)])
+                else:
+                    lines.append(self.bar_line(7, label, percent, text))
+            out.append(lines)
+        return out
 
     def draw(self):
         self.screen.erase()
         height, _ = self.screen.getmaxyx()
-        items = self.items()
-        if self.cli is None:
-            self.put(1, 2, 'Codedy · what do you want to open?', curses.A_BOLD)
-            blocks = [self.cli_block(i, item) for i, item in enumerate(items)]
-            keys = '↑↓ move · Enter choose · 1-9 pick · d dashboard · r refresh · q close'
+        if self.screen_name == 'home':
+            title = 'Codedy'
+            keys = '↑↓ move · Enter choose · 1-3 pick · d dashboard · q close'
+        elif self.screen_name == 'add':
+            title = 'Add account · which CLI?'
+            keys = '↑↓ move · Enter choose · Esc back · q close'
         else:
-            self.put(1, 2, f'{CLI_NAMES[self.cli]} · which account?', curses.A_BOLD)
-            blocks = [self.account_block(i, item) for i, item in enumerate(items)]
+            title = f'{CLI_NAMES[self.only]} · which account?' if self.only else 'Code · which account?'
             keys = ('↑↓ move · Enter open · 1-9 pick · a add account · '
-                    + ('' if self.fixed else 'Esc back · ') + 'd dashboard · q close')
-        self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
+                    + ('' if self.only else 'Esc back · ') + 'r refresh · q close')
+        self.put(1, 2, title, curses.A_BOLD)
+        if self.screen_name != 'home':
+            self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
+        blocks = self.blocks()
         # Scroll so the selected choice stays visible
         area = max(1, height - 6)
         starts, y = [], 0
@@ -323,13 +353,15 @@ class Picker:
     # ---- input ----
 
     def choose(self, item):
-        """Returns (cli, account) when done, None to keep going."""
-        if self.cli is None:
+        """(cli, account) when done, None to stay in the picker."""
+        if self.screen_name == 'home':
             if item == 'shell':
                 return ('shell', '-')
-            self.enter_cli(item)
+            self.open_screen(item)
             return None
-        return (self.cli, item)
+        if self.screen_name == 'add':
+            return (item, 'new')
+        return item
 
     def run(self):
         refresh_status()
@@ -349,20 +381,20 @@ class Picker:
             elif key in (10, 13, curses.KEY_ENTER, ord(' '), curses.KEY_RIGHT):
                 result = self.choose(items[self.index])
             elif ord('1') <= key <= ord('9') and key - ord('1') < len(items):
-                if self.cli is None or key - ord('1') < len(items) - 1:
-                    self.index = key - ord('1')
-                    result = self.choose(items[self.index])
-            elif key in (ord('a'), ord('+')) and self.cli is not None:
-                result = (self.cli, 'new')
+                self.index = key - ord('1')
+                result = self.choose(items[self.index])
+            elif key in (ord('a'), ord('+')) and self.screen_name == 'code':
+                if self.only:
+                    result = (self.only, 'new')
+                else:
+                    self.open_screen('add')
             elif key == ord('r'):
                 refresh_status()
             elif key == ord('d'):
                 subprocess.Popen(['/usr/local/bin/codedy-accounts'], stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, start_new_session=True)
             elif key in (27, curses.KEY_BACKSPACE, 127, curses.KEY_LEFT, ord('h')):
-                if self.cli is not None and not self.fixed:
-                    self.back()
-                elif key == 27:
+                if not self.back() and key == 27:
                     return None
             elif key == ord('q'):
                 return None
@@ -385,6 +417,14 @@ def main(argv):
     args = argv[1:]
     if len(args) == 3 and args[1] == '--describe' and args[0] in CLI_NAMES:
         print(describe(args[0], args[2]))
+        return 0
+    if len(args) == 3 and args[1] == '--name' and args[0] in CLI_NAMES:
+        prefs = load_prefs()
+        for account in read_accounts(args[0])[0]:
+            if account['id'] == args[2]:
+                print(title_of(args[0], account, prefs))
+                return 0
+        print('Default account' if args[2] == 'default' else f'Account {args[2]}')
         return 0
     if len(args) == 2 and args[1] == '--list' and args[0] in CLI_NAMES:
         print_list(args[0])

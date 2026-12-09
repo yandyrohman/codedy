@@ -175,3 +175,6 @@ window.has-tab-bar .visual-bell-area {
   padding-top: 3px;
   padding-bottom: 3px;
 }
+
+/* Codedy: room for the account line under a tab title */
+tabbar tab { min-height: 40px; }

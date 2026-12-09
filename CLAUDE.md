@@ -33,18 +33,23 @@ No build step except the terminal; files are copied to system locations by `inst
 
 - CLI ids `claude`, `gemini`, `codex`, `opencode` appear in `CLIS` of `bin/codedy-account` and
   `bin/codedy-accounts`, the `case` in `bin/codedy-run` / `bin/codedy-install-cli`, the desktop
-  actions, and the terminal's new-tab picker (`codedy_clis` in `ptyxis-window.c` + `new_cli_menu`
-  in `ptyxis-window.ui`). Adding a CLI = change all of these (and `CLI_NAMES` in `bin/codedy-pick`).
+  actions, and `CLI_NAMES`/`CLI_ORDER` in `bin/codedy-pick`. Adding a CLI = change all of these.
 - Accounts: `default` = root's normal config; extra accounts in `/root/.codedy/accounts/<cli>/<id>/`
   (6 hex chars), see `prepare()` in `bin/codedy-account` for the env var / overlay per CLI. Overlays
   are symlinks back to root's files and are refreshed on every launch. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
-- The app icon runs `codedy-terminal --new-window -x codedy-run`: with no CLI, `codedy-pick` first
-  asks for the CLI (or `shell` = plain terminal), then the account, and writes "CLI ACCOUNT".
-- New tab flow: `win.new-cli-tab(s)` opens a tab running `codedy-run <cli>`; without `--account` it
-  shows the curses picker `bin/codedy-pick` inside the tab first (always, even with one account),
-  then runs `codedy-account exec` (`new` = sign in to a new account, then run). The dashboard's
-  Open passes `--account` and skips the picker. Test the picker with `codedy-pick <cli> --list`, or
+- Startup and every new tab run the same thing: `codedy-run` with no CLI, which shows the curses
+  picker `bin/codedy-pick` in the tab. Home screen: Code (every account of every CLI, grouped, with
+  5-hour/weekly bars) / Add account (pick a CLI → `CLI new`) / Plain terminal (`shell -`). It
+  writes "CLI ACCOUNT"; `codedy-run` then runs `codedy-account exec` (or `login … --then-run`).
+  `codedy-run <cli>` (desktop actions) shows only that CLI's accounts. The dashboard's Open passes
+  `--account` and skips the picker.
+- Tab title + account line: `codedy-run` (and `codedy-account login --then-run`) send OSC 666
+  termprops `vte.ext.codedy.title` / `vte.ext.codedy.account` (installed in `main.c`, handled in
+  `ptyxis-tab.c`, property `codedy-account`). `ptyxis-window.c` (`codedy_tab_label_apply`) turns the
+  AdwTabBar label into two lines with the account small and dim; `style.css` makes tabs 40px tall.
+  Visual tests of the tab bar: Xvfb + `GDK_BACKEND=x11` + `ffmpeg -f x11grab` (Broadway screenshots
+  of the tab bar were stale). Test the picker with `codedy-pick <cli> --list`, or
   with finite keys through `script` (keypad mode: Down = `ESC O B`); never with `/dev/zero`.
 - Usage: Claude via `https://api.anthropic.com/api/oauth/usage`, Codex via
   `https://chatgpt.com/backend-api/wham/usage` (fallback: `rate_limits` in Codex session logs).
@@ -75,8 +80,8 @@ modified. Built with app id / gschema `io.github.yandyrohman.Codedy` (settings p
 `/io/github/yandyrohman/Codedy/`) into `/usr/local/lib/codedy/terminal`, so the system `ptyxis`
 is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIRS` and runs it.
 
-- New tab: the "+" button (`new_terminal_button`) is a `GtkMenuButton` with `new_cli_menu`;
-  the new-tab shortcut and ☰ → New Tab call `win.new-tab-picker`. Empty id = Plain Terminal.
+- New tab: the "+" button, the new-tab shortcut and ☰ → New Tab call `win.new-tab-picker`
+  (`codedy_open_tab`: a tab running `codedy-run`, i.e. the picker).
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch

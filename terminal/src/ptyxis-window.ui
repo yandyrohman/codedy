@@ -418,10 +418,10 @@
                               <class name="image-button"/>
                             </style>
                             <child>
-                              <object class="GtkMenuButton" id="new_terminal_button">
+                              <object class="GtkButton" id="new_terminal_button">
                                 <property name="icon-name">tab-new-symbolic</property>
-                                <property name="tooltip-text">New Tab (choose a CLI)</property>
-                                <property name="menu-model">new_cli_menu</property>
+                                <property name="tooltip-text">New Tab</property>
+                                <property name="action-name">win.new-tab-picker</property>
                                 <property name="focus-on-click">false</property>
                               </object>
                             </child>
@@ -820,38 +820,6 @@
       <item>
         <attribute name="label" translatable="yes">_About</attribute>
         <attribute name="action">app.about</attribute>
-      </item>
-    </section>
-  </menu>
-  <menu id="new_cli_menu">
-    <section>
-      <attribute name="label">Open in a new tab</attribute>
-      <item>
-        <attribute name="label">Claude Code</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target">claude</attribute>
-      </item>
-      <item>
-        <attribute name="label">Antigravity CLI</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target">gemini</attribute>
-      </item>
-      <item>
-        <attribute name="label">Codex CLI</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target">codex</attribute>
-      </item>
-      <item>
-        <attribute name="label">OpenCode</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target">opencode</attribute>
-      </item>
-    </section>
-    <section>
-      <item>
-        <attribute name="label">Plain Terminal</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target"></attribute>
       </item>
     </section>
   </menu>

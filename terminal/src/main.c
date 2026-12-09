@@ -26,6 +26,7 @@
 #include <glib/gi18n.h>
 
 #include "ptyxis-application.h"
+#include "ptyxis-tab.h"
 #include "ptyxis-palette.h"
 #include "ptyxis-util.h"
 
@@ -226,6 +227,10 @@ main (int   argc,
   bump_to_max_fd_limit ();
 
   gtk_init ();
+
+  /* Codedy: must be installed before any terminal exists */
+  vte_install_termprop (CODEDY_TERMPROP_TITLE, VTE_PROPERTY_STRING, VTE_PROPERTY_FLAG_NONE);
+  vte_install_termprop (CODEDY_TERMPROP_ACCOUNT, VTE_PROPERTY_STRING, VTE_PROPERTY_FLAG_NONE);
 
   app = ptyxis_application_new (APP_ID, flags);
   ret = g_application_run (G_APPLICATION (app), argc, argv);

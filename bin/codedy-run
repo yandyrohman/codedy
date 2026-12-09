@@ -30,8 +30,20 @@ pause() {
     read -rp "$1 Press Enter to close..."
 }
 
+# Tab title and the account shown under it in the Codedy terminal (OSC 666 termprops,
+# see terminal/src/ptyxis-tab.h), plus the usual OSC 0 title for other terminals.
+termprop() {
+    local value="${2//[;\\]/}"
+    printf '\033]666;vte.ext.codedy.%s=%s\033\\' "$1" "$value"
+}
+
 set_title() {
     printf '\033]0;%s\007' "$1"
+    termprop title "$1"
+}
+
+set_account() {
+    termprop account "$1"
 }
 
 # No account given: choose it (and the CLI, when none was given) inside this tab.
@@ -51,6 +63,7 @@ fi
 
 if [ "$cli" = shell ]; then
     set_title Terminal
+    set_account ""
     exec "${SHELL:-/bin/bash}" -l
 fi
 
@@ -102,6 +115,7 @@ if [ -n "$login" ]; then
 fi
 
 label="$(/usr/local/bin/codedy-pick "$cli" --describe "$account" 2>/dev/null)"
+set_account "$(/usr/local/bin/codedy-pick "$cli" --name "$account" 2>/dev/null)"
 echo "▶ Opening $name as ${label:-$account}"
 as_root exec "$cli" "$account" -- "$@"
 status=$?

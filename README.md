@@ -13,10 +13,17 @@ Clicking the app icon opens the terminal straight away: the first tab asks which
 
 ## Accounts
 
-Every CLI can have several accounts. A new tab always shows an account picker inside the tab
-first, even with a single account (↑↓ + Enter or 1–9 to choose, `a` adds an account, Esc goes
-back to the CLI list, `d` opens the dashboard, `q` closes the tab). The tab then prints which account it
-opened with. The picker and the dashboard show each account's usage:
+Every CLI can have several accounts. Opening Codedy and opening a new tab show the same screen
+inside the tab, with three choices:
+
+1. **Code**: every account of every CLI (Claude Code, Codex CLI, Antigravity CLI, OpenCode),
+   grouped by CLI, with its usage bars. Pick one (↑↓ + Enter or 1–9) and the CLI starts.
+2. **Add account**: choose a CLI, sign in (in a private Chrome window), and it starts.
+3. **Plain terminal**: your normal shell.
+
+Esc goes back, `a` adds an account, `d` opens the dashboard and `q` closes the tab. Each tab shows the
+CLI as its title, with the account's email in small, dim text under it. The picker and the
+dashboard show each account's usage:
 
 - **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
 - **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
@@ -50,10 +57,11 @@ id and settings (`io.github.yandyrohman.Codedy`). The system Ptyxis is left unto
 Windows opened by Codedy start **maximized**, with the toolbar and tabs visible.
 Set `CODEDY_MAXIMIZE=0` to open normal-sized windows instead.
 
-- **New tab = choose a CLI, then an account inside the tab.** The **+** button (or `Ctrl+Shift+T`,
-  or ☰ → **New Tab…**) lists Claude Code, Antigravity CLI, Codex CLI, OpenCode and **Plain Terminal**
-  (the user's shell). The ▾ next to it keeps Ptyxis' profiles and containers. ☰ → **Accounts…**
-  opens the dashboard.
+- **New tab = the same Code / Add account / Plain terminal screen.** The **+** button (or
+  `Ctrl+Shift+T`, or ☰ → **New Tab…**) opens it. The ▾ next to it keeps Ptyxis' profiles and
+  containers. ☰ → **Accounts…** opens the dashboard.
+- **Account under the tab title.** Tabs running a CLI show the account's email in a second,
+  smaller line.
 - **Per-tab theme.** ☰ → **Tab Theme…** (or the palette in Preferences) and the
   System/Light/Dark switch above the ☰ menu change only the active tab. Each tab keeps its theme
   (also when moved to another window); the window frame follows the active tab. **Use Default**
@@ -75,7 +83,7 @@ Changes against upstream: `git diff ce6c5a7 -- terminal/` (the commit that vendo
 | `bin/codedy-run` | Started inside a terminal tab: installs a missing CLI, then runs it through `sudo codedy-account` | `/usr/local/bin/` |
 | `bin/codedy-terminal` | Opens the Codedy terminal (falls back to the system `ptyxis`) | `/usr/local/bin/` |
 | `bin/codedy-install-cli` | Installs the CLIs for root at their latest version (`--update`, `--check`) | `/usr/local/bin/` |
-| `terminal/` | Ptyxis 50.1 + CLI/account picker on new tabs, per-tab theme and title; built by `install.sh` | `/usr/local/lib/codedy/terminal/` |
+| `terminal/` | Ptyxis 50.1 + picker on new tabs, account under the tab title, per-tab theme and title; built by `install.sh` | `/usr/local/lib/codedy/terminal/` |
 | `lib/open-in-user-chrome` | Opens sign-in pages in the desktop user's Chrome (not root's) | `/usr/local/lib/codedy/` |
 | `lib/link-user-chrome` | Lets Claude Code (root) find the user's Claude in Chrome extension | `/usr/local/lib/codedy/` |
 | `systemd/` | Status service + timer (every 3 minutes) → `/run/codedy/status.json` | `/etc/systemd/system/` |

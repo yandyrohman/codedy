@@ -53,7 +53,7 @@ struct _PtyxisWindow
   PtyxisShortcuts       *shortcuts;
   PtyxisParkingLot      *parking_lot;
 
-  GtkMenuButton         *new_terminal_button;
+  GtkButton             *new_terminal_button;
   GtkMenuButton         *new_terminal_menu_button;
   GtkSeparator          *new_terminal_separator;
   PtyxisFindBar         *find_bar;
@@ -85,7 +85,6 @@ struct _PtyxisWindow
   GtkBox                *visual_bell;
   GSimpleAction         *interface_style_action;
   AdwDialog             *session_palette_dialog;
-  GMenu                 *new_cli_menu;
 
   guint                  visual_bell_source;
   guint                  focus_active_tab_source;
@@ -436,6 +435,134 @@ update_visible_and_maybe_close (PtyxisWindow *self)
     }
 }
 
+/* ---- Codedy: the account email in small, dim text under each tab's title -----
+ * AdwTabBar shows one label per tab (an AdwFadingLabel wrapping a GtkLabel). For tabs
+ * whose CLI reported an account, that label gets a second line with Pango markup, and is
+ * re-marked whenever libadwaita resets it to the plain page title.
+ */
+
+static void codedy_tab_label_notify_cb (GtkLabel   *label,
+                                        GParamSpec *pspec,
+                                        gpointer    user_data);
+
+static AdwTabPage *
+codedy_tab_widget_dup_page (GtkWidget *widget)
+{
+  AdwTabPage *page = NULL;
+
+  for (; widget != NULL; widget = gtk_widget_get_parent (widget))
+    {
+      if (g_str_equal (G_OBJECT_TYPE_NAME (widget), "AdwTab"))
+        {
+          if (g_object_class_find_property (G_OBJECT_GET_CLASS (widget), "page"))
+            g_object_get (widget, "page", &page, NULL);
+          break;
+        }
+    }
+
+  return page;
+}
+
+static void
+codedy_tab_label_apply (GtkLabel *label)
+{
+  g_autoptr(AdwTabPage) page = codedy_tab_widget_dup_page (GTK_WIDGET (label));
+  const char *account = NULL;
+  const char *title;
+  GtkWidget *child;
+
+  if (page == NULL)
+    return;
+
+  child = adw_tab_page_get_child (page);
+  if (PTYXIS_IS_TAB (child))
+    account = ptyxis_tab_get_codedy_account (PTYXIS_TAB (child));
+  title = adw_tab_page_get_title (page);
+
+  g_signal_handlers_block_by_func (label, codedy_tab_label_notify_cb, NULL);
+
+  if (account != NULL)
+    {
+      g_autofree char *markup =
+        g_markup_printf_escaped ("%s\n<span size=\"small\" alpha=\"55%%\">%s</span>",
+                                 title ? title : "", account);
+
+      /* Two centred lines; centre vertically instead of on the baseline, or the
+       * second line falls outside the tab */
+      gtk_label_set_single_line_mode (label, FALSE);
+      gtk_label_set_lines (label, 2);
+      gtk_label_set_justify (label, GTK_JUSTIFY_CENTER);
+      gtk_widget_set_valign (GTK_WIDGET (label), GTK_ALIGN_CENTER);
+      gtk_widget_set_valign (gtk_widget_get_parent (GTK_WIDGET (label)), GTK_ALIGN_CENTER);
+      gtk_label_set_markup (label, markup);
+    }
+  else if (gtk_label_get_use_markup (label))
+    {
+      gtk_label_set_use_markup (label, FALSE);
+      gtk_label_set_single_line_mode (label, TRUE);
+      gtk_label_set_lines (label, -1);
+      gtk_label_set_justify (label, GTK_JUSTIFY_LEFT);
+      gtk_label_set_label (label, title ? title : "");
+    }
+
+  g_signal_handlers_unblock_by_func (label, codedy_tab_label_notify_cb, NULL);
+}
+
+static void
+codedy_tab_label_notify_cb (GtkLabel   *label,
+                            GParamSpec *pspec,
+                            gpointer    user_data)
+{
+  codedy_tab_label_apply (label);
+}
+
+static void
+codedy_tab_bar_walk (GtkWidget *widget)
+{
+  for (GtkWidget *child = gtk_widget_get_first_child (widget);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    {
+      if (g_str_equal (G_OBJECT_TYPE_NAME (child), "AdwFadingLabel"))
+        {
+          GtkWidget *inner = gtk_widget_get_first_child (child);
+
+          if (GTK_IS_LABEL (inner))
+            {
+              if (g_object_get_data (G_OBJECT (inner), "codedy-account-hook") == NULL)
+                {
+                  g_object_set_data (G_OBJECT (inner), "codedy-account-hook", GINT_TO_POINTER (1));
+                  g_signal_connect (inner, "notify::label",
+                                    G_CALLBACK (codedy_tab_label_notify_cb), NULL);
+                }
+              codedy_tab_label_apply (GTK_LABEL (inner));
+            }
+          continue;
+        }
+
+      codedy_tab_bar_walk (child);
+    }
+}
+
+static gboolean
+codedy_tab_bar_sync_idle (gpointer data)
+{
+  PtyxisWindow *self = data;
+
+  if (self->tab_bar != NULL)
+    codedy_tab_bar_walk (GTK_WIDGET (self->tab_bar));
+
+  return G_SOURCE_REMOVE;
+}
+
+static void
+codedy_tab_bar_queue_sync (PtyxisWindow *self)
+{
+  /* Tab widgets are created by AdwTabBar after the page is attached */
+  g_idle_add_full (G_PRIORITY_LOW, codedy_tab_bar_sync_idle,
+                   g_object_ref (self), g_object_unref);
+}
+
 static void
 ptyxis_window_page_attached_cb (PtyxisWindow *self,
                                 AdwTabPage   *page,
@@ -449,6 +576,14 @@ ptyxis_window_page_attached_cb (PtyxisWindow *self,
   /* Codedy: each tab keeps its own theme, even when moved between windows */
   ptyxis_terminal_update_colors (ptyxis_tab_get_terminal (PTYXIS_TAB (adw_tab_page_get_child (page))));
 
+  /* Codedy: the account email under the tab title */
+  g_signal_connect_object (adw_tab_page_get_child (page),
+                           "notify::codedy-account",
+                           G_CALLBACK (codedy_tab_bar_queue_sync),
+                           self,
+                           G_CONNECT_SWAPPED);
+  codedy_tab_bar_queue_sync (self);
+
   update_visible_and_maybe_close (self);
 }
 
@@ -461,6 +596,10 @@ ptyxis_window_page_detached_cb (PtyxisWindow *self,
   g_assert (PTYXIS_IS_WINDOW (self));
   g_assert (ADW_IS_TAB_PAGE (page));
   g_assert (ADW_IS_TAB_VIEW (tab_view));
+
+  g_signal_handlers_disconnect_by_func (adw_tab_page_get_child (page),
+                                        G_CALLBACK (codedy_tab_bar_queue_sync),
+                                        self);
 
   update_visible_and_maybe_close (self);
 }
@@ -750,27 +889,13 @@ ptyxis_window_new_terminal_action (GtkWidget  *widget,
     ptyxis_window_new_tab_action (widget, NULL, param);
 }
 
-/* ---- Codedy: a new tab first asks which CLI (the tab then asks which account) */
+/* ---- Codedy: every new tab runs codedy-run, which asks what to open ---- */
 
 #define CODEDY_RUN      "/usr/local/bin/codedy-run"
 #define CODEDY_ACCOUNTS "/usr/local/bin/codedy-accounts"
 
-/* Same ids as bin/codedy-run; the title is the tab's default (editable) title */
-static const struct {
-  const char *id;
-  const char *title;
-} codedy_clis[] = {
-  { "claude",   "Claude Code" },
-  { "gemini",   "Antigravity CLI" },
-  { "codex",    "Codex CLI" },
-  { "opencode", "OpenCode" },
-};
-
 static void
-codedy_open_cli_tab (PtyxisWindow *self,
-                     const char   *id,
-                     const char   *title,
-                     const char   *account)
+codedy_open_tab (PtyxisWindow *self)
 {
   g_autoptr(PtyxisProfile) profile = NULL;
   PtyxisTab *active_tab;
@@ -797,47 +922,14 @@ codedy_open_cli_tab (PtyxisWindow *self,
         vte_terminal_set_size (VTE_TERMINAL (ptyxis_tab_get_terminal (tab)), columns, rows);
     }
 
-  if (account != NULL && account[0] != 0)
-    ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, id, "--account", account, NULL });
-  else
-    ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, id, NULL });
-  ptyxis_tab_set_title_prefix (tab, title);
+  /* The title follows the CLI codedy-run reports (see ptyxis-tab.c) */
+  ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, NULL });
+  ptyxis_tab_set_title_prefix (tab, "Codedy");
   ptyxis_tab_set_ignore_osc_title (tab, TRUE);
 
   ptyxis_window_add_tab (self, tab);
   ptyxis_window_set_active_tab (self, tab);
   ptyxis_tab_grab_focus (tab);
-}
-
-static void
-ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
-                                  const char *action_name,
-                                  GVariant   *param)
-{
-  PtyxisWindow *self = (PtyxisWindow *)widget;
-  const char *id = g_variant_get_string (param, NULL);
-  const char *title = NULL;
-
-  g_assert (PTYXIS_IS_WINDOW (self));
-
-  for (guint i = 0; i < G_N_ELEMENTS (codedy_clis); i++)
-    {
-      if (g_str_equal (id, codedy_clis[i].id))
-        {
-          title = codedy_clis[i].title;
-          break;
-        }
-    }
-
-  /* Unknown id ("" = Plain Terminal): a plain shell tab like upstream */
-  if (title == NULL)
-    {
-      gtk_widget_activate_action (widget, "win.new-terminal", "(ss)", "default", "");
-      return;
-    }
-
-  /* codedy-run shows the account picker inside the new tab first */
-  codedy_open_cli_tab (self, id, title, NULL);
 }
 
 static void
@@ -858,13 +950,7 @@ ptyxis_window_new_tab_picker_action (GtkWidget  *widget,
                                      const char *action_name,
                                      GVariant   *param)
 {
-  PtyxisWindow *self = (PtyxisWindow *)widget;
-
-  g_assert (PTYXIS_IS_WINDOW (self));
-
-  /* The picker hangs off the header bar's "+" button, which may be hidden in fullscreen */
-  ptyxis_fullscreen_box_reveal (self->fullscreen_box);
-  gtk_menu_button_popup (self->new_terminal_button);
+  codedy_open_tab (PTYXIS_WINDOW (widget));
 }
 
 static void
@@ -2522,7 +2608,6 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, menu_search_stack);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, new_tab_box);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, new_terminal_button);
-  gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, new_cli_menu);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, new_terminal_menu_button);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, new_terminal_separator);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, not_containers);
@@ -2556,7 +2641,6 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_install_action (widget_class, "win.primary-menu", NULL, ptyxis_window_primary_menu_action);
   gtk_widget_class_install_action (widget_class, "win.tab-menu", NULL, ptyxis_window_tab_menu_action);
   gtk_widget_class_install_action (widget_class, "win.new-tab", "(ss)", ptyxis_window_new_tab_action);
-  gtk_widget_class_install_action (widget_class, "win.new-cli-tab", "s", ptyxis_window_new_cli_tab_action);
   gtk_widget_class_install_action (widget_class, "win.new-tab-picker", NULL, ptyxis_window_new_tab_picker_action);
   gtk_widget_class_install_action (widget_class, "win.open-accounts", NULL, ptyxis_window_open_accounts_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette", "s", ptyxis_window_session_palette_action);
@@ -2857,7 +2941,6 @@ ptyxis_window_new_for_command (PtyxisProfile      *profile,
       self->single_terminal_mode = !!(flags & G_APPLICATION_NON_UNIQUE);
 
       gtk_widget_action_set_enabled (GTK_WIDGET (self), "win.new-tab", FALSE);
-      gtk_widget_action_set_enabled (GTK_WIDGET (self), "win.new-cli-tab", FALSE);
       gtk_widget_action_set_enabled (GTK_WIDGET (self), "win.new-tab-picker", FALSE);
       gtk_widget_action_set_enabled (GTK_WIDGET (self), "win.new-window", FALSE);
       gtk_widget_action_set_enabled (GTK_WIDGET (self), "win.new-terminal", FALSE);

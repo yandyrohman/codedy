@@ -59,6 +59,7 @@ struct _PtyxisTab
   PtyxisProfile           *profile;
   PtyxisIpcProcess        *process;
   char                    *title_prefix;
+  char                    *codedy_account;
   PtyxisTabMonitor        *monitor;
   char                    *uuid;
   PtyxisIpcContainer      *container_at_creation;
@@ -92,6 +93,7 @@ struct _PtyxisTab
 
 enum {
   PROP_0,
+  PROP_CODEDY_ACCOUNT,
   PROP_COMMAND_LINE,
   PROP_ICON,
   PROP_IGNORE_OSC_TITLE,
@@ -1253,6 +1255,7 @@ ptyxis_tab_finalize (GObject *object)
   PtyxisTab *self = (PtyxisTab *)object;
 
   g_clear_pointer (&self->uuid, g_free);
+  g_clear_pointer (&self->codedy_account, g_free);
 
   G_OBJECT_CLASS (ptyxis_tab_parent_class)->finalize (object);
 }
@@ -1301,6 +1304,10 @@ ptyxis_tab_get_property (GObject    *object,
 
     case PROP_PALETTE_OVERRIDE:
       g_value_set_object (value, self->palette_override);
+      break;
+
+    case PROP_CODEDY_ACCOUNT:
+      g_value_set_string (value, self->codedy_account);
       break;
 
     case PROP_PROFILE:
@@ -1436,6 +1443,13 @@ ptyxis_tab_class_init (PtyxisTabClass *klass)
                           G_PARAM_EXPLICIT_NOTIFY |
                           G_PARAM_STATIC_STRINGS));
 
+  properties[PROP_CODEDY_ACCOUNT] =
+    g_param_spec_string ("codedy-account", NULL, NULL,
+                         NULL,
+                         (G_PARAM_READABLE |
+                          G_PARAM_EXPLICIT_NOTIFY |
+                          G_PARAM_STATIC_STRINGS));
+
   properties[PROP_PALETTE_OVERRIDE] =
     g_param_spec_object ("palette-override", NULL, NULL,
                          PTYXIS_TYPE_PALETTE,
@@ -1557,6 +1571,45 @@ ptyxis_tab_class_init (PtyxisTabClass *klass)
   g_type_ensure (PTYXIS_TYPE_TERMINAL);
 }
 
+/* Codedy: the CLI codedy-run opened becomes the tab title (titles the CLI
+ * sends itself are ignored), the account it uses goes under the title.
+ */
+static void
+codedy_title_changed_cb (PtyxisTab   *self,
+                         const char  *name,
+                         VteTerminal *terminal)
+{
+  const char *value = vte_terminal_get_termprop_string (terminal, CODEDY_TERMPROP_TITLE, NULL);
+
+  if (value != NULL && value[0] != 0)
+    {
+      ptyxis_tab_set_ignore_osc_title (self, TRUE);
+      ptyxis_tab_set_title_prefix (self, value);
+    }
+}
+
+static void
+codedy_account_changed_cb (PtyxisTab   *self,
+                           const char  *name,
+                           VteTerminal *terminal)
+{
+  const char *value = vte_terminal_get_termprop_string (terminal, CODEDY_TERMPROP_ACCOUNT, NULL);
+
+  if (value != NULL && value[0] == 0)
+    value = NULL;
+
+  if (g_set_str (&self->codedy_account, value))
+    g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_CODEDY_ACCOUNT]);
+}
+
+const char *
+ptyxis_tab_get_codedy_account (PtyxisTab *self)
+{
+  g_return_val_if_fail (PTYXIS_IS_TAB (self), NULL);
+
+  return self->codedy_account;
+}
+
 static void
 ptyxis_tab_init (PtyxisTab *self)
 {
@@ -1569,6 +1622,17 @@ ptyxis_tab_init (PtyxisTab *self)
   gtk_widget_init_template (GTK_WIDGET (self));
 
   ptyxis_tab_notify_init (&self->notify, self);
+
+  g_signal_connect_object (self->terminal,
+                           "termprop-changed::" CODEDY_TERMPROP_TITLE,
+                           G_CALLBACK (codedy_title_changed_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->terminal,
+                           "termprop-changed::" CODEDY_TERMPROP_ACCOUNT,
+                           G_CALLBACK (codedy_account_changed_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
 
   controller = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
   gtk_event_controller_set_propagation_phase (controller, GTK_PHASE_CAPTURE);

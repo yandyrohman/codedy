@@ -400,6 +400,14 @@ def cmd_login(cli, account, then_run):
         print(f'Note: this is now the same {name} account as {twin_name}.')
     refresh_status()
     if then_run:
+        # Show the new account under the tab title in the Codedy terminal (OSC 666 termprop)
+        try:
+            email = (INFO[cli](cli, account)[0] or {}).get('email') or ''
+        except Exception:  # noqa: BLE001
+            email = ''
+        email = re.sub(r'[;\\\x00-\x1f]', '', email)
+        sys.stdout.write(f'\033]666;vte.ext.codedy.account={email}\033\\')
+        sys.stdout.flush()
         cmd_exec(cli, account, [])
     print('Done. The account is ready in Codedy.')
     return 0
