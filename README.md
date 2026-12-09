@@ -73,7 +73,7 @@ Set `CODEDY_MAXIMIZE=0` to open normal-sized windows instead.
   returns a tab to the profile palette. Themes are not saved after a tab closes. 36 dark themes
   are built in; Ubuntu is the default.
 - **Renamable tab titles.** The default title is the CLI's name (titles sent by the CLI are
-  ignored). Rename by **double-clicking** the tab, right-click → **Rename…**, ☰ → **Rename Tab…**
+  ignored). Rename with right-click → **Rename…**, ☰ → **Rename Tab…**
   or the Set Title shortcut. An empty title goes back to the program's title.
 
 Changes against upstream: `git diff ce6c5a7 -- terminal/` (the commit that vendors Ptyxis 50.1 unchanged).

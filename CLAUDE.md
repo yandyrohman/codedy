@@ -98,9 +98,12 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   own layout (connected in realize), measures the normal tabs' `tabboxchild`ren (widest = a fully
   open tab, so it follows open/close animations) and uses only values from that one allocation
   (scrolled + spacer width = room); resizing the spacer makes GDK repeat layout in the same frame,
-  so nothing lags a frame (a tick callback did, and tabs wobbled). Exact (no tolerance; ±2px made
-  tabs jitter) but at most one correction per frame (`codedy_tab_spacer_frame`): otherwise GDK gives
-  up after 4 layouts and skips painting the window (looked frozen). Opening/closing tabs (narrower
+  so nothing lags a frame (a tick callback did, and tabs wobbled). The room given is exactly what
+  libadwaita's tabs take at base width 260 (a tab is floor((base + 3) × progress) − 3; partly open
+  ones are rescaled from the pass's base), so base stays 260 and no negative excess takes 1px off
+  the first tabs (that was a jitter). At most two corrections per frame
+  (`codedy_tab_spacer_frame`/`_fixes`): GDK gives up after 4 layouts and skips painting the window
+  (looked frozen). Opening/closing tabs (narrower
   than the widest) get opacity (width ratio)³, so a closing tab doesn't slide over its neighbour.
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
@@ -108,7 +111,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   and `win.interface-style` act on the active tab and are synced on tab switch
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
   of the window Preferences is transient for.
-- Tab title: double-click → `win.set-title` (`ptyxis-title-dialog`). The tab bar is shown even with
+- Tab title: right-click → Rename… → `win.set-title` (`ptyxis-title-dialog`; the menu selects the
+  clicked tab first). Double-click does nothing (the owner's choice). The tab bar is shown even with
   one tab (`update_visible_and_maybe_close`), so the account line and spinner are always visible.
   Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 1000, because AdwTab
   centres a title narrower than the tab). The window/header title is always "Codedy"
