@@ -98,9 +98,10 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   own layout (connected in realize), measures the normal tabs' `tabboxchild`ren (widest = a fully
   open tab, so it follows open/close animations) and uses only values from that one allocation
   (scrolled + spacer width = room); resizing the spacer makes GDK repeat layout in the same frame,
-  so nothing lags a frame (a tick callback did, and tabs wobbled). Tolerance ±2px and at most one
-  correction per frame (`codedy_tab_spacer_frame`): otherwise GDK gives up after 4 layouts and skips
-  painting the window (looked frozen).
+  so nothing lags a frame (a tick callback did, and tabs wobbled). Exact (no tolerance; ±2px made
+  tabs jitter) but at most one correction per frame (`codedy_tab_spacer_frame`): otherwise GDK gives
+  up after 4 layouts and skips painting the window (looked frozen). Opening/closing tabs (narrower
+  than the widest) get opacity (width ratio)³, so a closing tab doesn't slide over its neighbour.
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`

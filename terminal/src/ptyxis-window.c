@@ -709,6 +709,18 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
   if (widest <= 0)
     return;
 
+  /* A tab opening or closing (narrower than a fully open one) fades with its width, so a
+   * closing tab's title and hover pill don't slide over its neighbour */
+  for (GtkWidget *child = gtk_widget_get_first_child (box);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    if (g_strcmp0 (gtk_widget_get_css_name (child), "tabboxchild") == 0)
+      {
+        double f = CLAMP ((double) gtk_widget_get_width (child) / widest, 0, 1);
+
+        gtk_widget_set_opacity (child, f >= .98 ? 1 : f * f * f);
+      }
+
   /* Everything from one allocation: the room the tabs and the spacer share, and the tabs'
    * width plus their fixed overhead (padding, spacing) */
   sw = gtk_widget_get_width (scrolled);
@@ -718,8 +730,7 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
   gtk_widget_get_size_request (self->codedy_tab_spacer, &spacer, NULL);
   spacer = MAX (spacer, 0);
 
-  /* ±2: rounding in libadwaita's layout would otherwise make it flip-flop */
-  if (ABS (next - spacer) > 2)
+  if (next != spacer)
     {
       self->codedy_tab_spacer_frame = gdk_frame_clock_get_frame_counter (clock);
       gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
