@@ -175,7 +175,7 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
        * all background layers alike, and drawn corners come out smoother than an inset shadow):
        *   active tab: body inside the side borders with 10px rounded top corners, running into
        *               the terminal, plus a concave 12px "foot" in each side border at the bottom;
-       *   hover pill: level with the active tab: the body's width and top, 8px short of the
+       *   hover pill: level with the active tab: the body's width and top, 6px short of the
        *               bottom (style.css pads the bottom by as much more, so the title sits in
        *               the middle of the pill), 10px corners.
        * The bar's bottom 2px are terminal-coloured (no seam at fractional scales). */
@@ -220,8 +220,8 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
                                 " radial-gradient(circle at 0%% 0%%, %s 9.4px, transparent 10px),"
                                 " linear-gradient(%s, %s), linear-gradient(%s, %s), linear-gradient(%s, %s);"
                                 " background-size: 10px 10px, 10px 10px, 10px 10px, 10px 10px,"
-                                " calc(100%% - 44px) calc(100%% - 8px), 10px calc(100%% - 28px), 10px calc(100%% - 28px);"
-                                " background-position: 12px 0, calc(100%% - 12px) 0, 12px calc(100%% - 8px), calc(100%% - 12px) calc(100%% - 8px),"
+                                " calc(100%% - 44px) calc(100%% - 6px), 10px calc(100%% - 26px), 10px calc(100%% - 26px);"
+                                " background-position: 12px 0, calc(100%% - 12px) 0, 12px calc(100%% - 6px), calc(100%% - 12px) calc(100%% - 6px),"
                                 " 50%% 0, 12px 10px, calc(100%% - 12px) 10px;"
                                 " background-repeat: no-repeat; background-origin: border-box; background-clip: border-box; }\n"
                                 "window.%s .window-contents .top-bar, window.%s .window-contents .top-bar windowhandle { box-shadow: none; }\n",

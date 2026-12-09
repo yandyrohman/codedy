@@ -110,7 +110,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   (GTK clips all background layers alike; drawn corners are smoother than inset shadows): body with
   rounded top running into the terminal plus concave 12px "feet" in the side borders (tabs have
   `margin: 0 -8px` so neighbours overlap the feet); hover pill level with the active tab's body
-  (same width and top, 8px short of the bottom, 10px corners; tab padding-bottom is 8px more than
+  (same width and top, 6px short of the bottom, 10px corners; tab padding-bottom is 6px more than
   the top so titles sit mid-pill). `tabboxchild` radius 0, tab transitions off (they left ghosts).
   Tabs and their buttons have `has-tooltip` forced off (`codedy_tab_silence_tooltips`, AdwTab
   re-enables it on title changes); the "+" is a square `button.codedy-new-tab`.
