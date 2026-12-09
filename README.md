@@ -27,7 +27,9 @@ dashboard show each account's usage:
 
 - **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
 - **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
-- **Antigravity CLI** and **OpenCode** do not report usage limits; they show the account only.
+- **Antigravity CLI**: the limits of its own `/usage` panel, per model group (Gemini, Claude/GPT):
+  weekly, plus 5-hour on paid tiers. Read with `agy -p /usage`, which uses no tokens.
+- **OpenCode** does not report usage limits; it shows the account only.
 
 The account dashboard (☰ → **Accounts…** in the terminal, `d` in the picker, or right-click the
 icon → **Accounts**) shows every CLI, its accounts, their

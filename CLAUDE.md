@@ -52,7 +52,9 @@ No build step except the terminal; files are copied to system locations by `inst
   of the tab bar were stale). Test the picker with `codedy-pick <cli> --list`, or
   with finite keys through `script` (keypad mode: Down = `ESC O B`); never with `/dev/zero`.
 - Usage: Claude via `https://api.anthropic.com/api/oauth/usage`, Codex via
-  `https://chatgpt.com/backend-api/wham/usage` (fallback: `rate_limits` in Codex session logs).
+  `https://chatgpt.com/backend-api/wham/usage` (fallback: `rate_limits` in Codex session logs),
+  Antigravity via `agy -p /usage --output-format json` run in the account's env (no tokens used;
+  groups Gemini and Claude/GPT, 5-hour bucket only on paid tiers).
   Tokens are never refreshed by Codedy (that could sign a running CLI out); expired = last measured
   value from `/var/lib/codedy/usage.json`.
 - Removing/signing out goes through `pkexec codedy-account remove`; signing in through a terminal

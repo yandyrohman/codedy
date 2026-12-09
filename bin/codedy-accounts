@@ -38,7 +38,7 @@ CLIS = [
 ]
 CLI_NAMES = dict(CLIS)
 NO_USAGE = {
-    'gemini': 'Antigravity does not report usage limits',
+    'gemini': 'Usage not measured yet',
     'opencode': 'Usage depends on the provider; OpenCode does not report it',
 }
 
@@ -194,7 +194,7 @@ def usage_box(cli, account, compact=False):
         elif resets:
             detail = f'resets in {duration(resets - now)}'
         else:
-            detail = ''
+            detail = '' if percent else 'unused'
         name = Gtk.Label(label=window.get('label') or 'Limit', xalign=0, width_chars=8,
                          css_classes=['codedy-usage-label', 'dim-label'])
         bar = Gtk.LevelBar(min_value=0, max_value=100, value=min(percent, 100), hexpand=True,

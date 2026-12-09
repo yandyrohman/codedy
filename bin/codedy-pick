@@ -25,7 +25,7 @@ PREFS_FILE = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduse
                           'codedy', 'accounts.json')
 CLI_NAMES = {'claude': 'Claude Code', 'gemini': 'Antigravity CLI', 'codex': 'Codex CLI',
              'opencode': 'OpenCode'}
-NO_USAGE = {'gemini': 'Antigravity does not report usage limits',
+NO_USAGE = {'gemini': 'Usage not measured yet',
             'opencode': 'OpenCode does not report usage limits'}
 BAR = 20
 
@@ -143,7 +143,7 @@ def usage_lines(cli, account):
         if resets and resets <= now:
             percent, text = 0.0, 'reset'
         else:
-            text = f'resets in {duration(resets - now)}' if resets else ''
+            text = f'resets in {duration(resets - now)}' if resets else ('unused' if not percent else '')
         out.append((window.get('label') or 'Limit', percent, text))
     return out
 
@@ -159,7 +159,7 @@ def print_list(cli):
                 print(f'       {text}')
             else:
                 filled = round(min(percent, 100) / 100 * BAR)
-                print(f'       {label:<8} {"█" * filled}{"░" * (BAR - filled)} {percent:3.0f}%  {text}')
+                print(f'       {label:<18} {"█" * filled}{"░" * (BAR - filled)} {percent:3.0f}%  {text}')
     print('  +. Add account')
 
 
@@ -262,12 +262,13 @@ class Picker:
             line.append((len(text) + 9, extra, curses.color_pair(4)))
         return line
 
-    def bar_line(self, x, label, percent, text):
+    def bar_line(self, x, label, percent, text, width=8):
         filled = round(min(percent, 100) / 100 * BAR)
         color = curses.color_pair(1 if percent < 75 else 2 if percent < 90 else 3)
-        return [(x, f'{label:<8}', curses.A_DIM), (x + 9, '█' * filled, color),
-                (x + 9 + filled, '░' * (BAR - filled), curses.A_DIM),
-                (x + 10 + BAR, f'{percent:3.0f}%  {text}', 0)]
+        bar = x + width + 1
+        return [(x, f'{label:<{width}}', curses.A_DIM), (bar, '█' * filled, color),
+                (bar + filled, '░' * (BAR - filled), curses.A_DIM),
+                (bar + 1 + BAR, f'{percent:3.0f}%  {text}', 0)]
 
     def blocks(self):
         items = self.items()
@@ -305,11 +306,13 @@ class Picker:
                 detail = 'not installed; it is installed first'
             if detail:
                 lines.append([(7, detail, curses.A_DIM)])
-            for label, percent, text in usage_lines(cli, account):
+            usage = usage_lines(cli, account)
+            width = max([8] + [len(label) for label, _, _ in usage if label])
+            for label, percent, text in usage:
                 if label is None:
                     lines.append([(7, text, curses.A_DIM)])
                 else:
-                    lines.append(self.bar_line(7, label, percent, text))
+                    lines.append(self.bar_line(7, label, percent, text, width))
             out.append(lines)
         return out
 

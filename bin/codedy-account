@@ -599,8 +599,38 @@ def gemini_info(cli, account):
         has_key = bool(read_env_file('/root/.gemini/.env').get('GEMINI_API_KEY'))
         return {'signed_in': has_key, 'auth': 'API key'}, None
     if isinstance(token, dict) and token.get('token'):
-        return {'signed_in': True, 'email': token.get('id_token_email'), 'auth': 'Google'}, None
+        info = {'signed_in': True, 'email': token.get('id_token_email'), 'auth': 'Google'}
+        return info, lambda: gemini_usage(account)
     return {'signed_in': False}, None
+
+
+def gemini_usage(account):
+    """Antigravity's own /usage panel, read without a TUI: `agy -p /usage --output-format json`
+    (uses no tokens). Each model group has a weekly and, on paid tiers, a 5-hour bucket."""
+    env = run_env('gemini', account)
+    result = subprocess.run([binary('gemini'), '-p', '/usage', '--output-format', 'json'],
+                            env=env, cwd=env['HOME'], stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=90)
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        return None, 'expired' if 'auth' in (result.stderr or '').lower() else 'no answer'
+    groups = (((data.get('command') or {}).get('data') or {}).get('groups')) or []
+    windows = []
+    for group in groups:
+        short = re.sub(r'\s+models$', '', group.get('name') or '', flags=re.I).replace(' and ', '/')
+        buckets = sorted(group.get('buckets') or [], key=lambda b: b.get('window') != '5h')
+        for bucket in buckets:
+            if bucket.get('remaining_fraction') is None:
+                continue
+            window = bucket.get('window')
+            label = {'5h': '5-hour', 'weekly': 'Weekly', 'daily': 'Daily'}.get(window, window or 'Limit')
+            if len(groups) > 1 and short:
+                label = f'{label} · {short}'
+            windows.append({'label': label,
+                            'percent': round((1 - float(bucket['remaining_fraction'])) * 100, 1),
+                            'resets_at': iso_to_epoch(bucket.get('reset_time'))})
+    return windows, None if windows else 'no limits reported'
 
 
 def opencode_info(cli, account):
