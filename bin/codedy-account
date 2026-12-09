@@ -701,8 +701,9 @@ def load_jsonc(path):
 
 
 # Providers OpenCode knows without a baseURL in its config
-OPENCODE_BASES = {'deepseek': 'https://api.deepseek.com', 'openrouter': 'https://openrouter.ai/api/v1'}
-OPENCODE_NAMES = {'deepseek': 'DeepSeek', 'openrouter': 'OpenRouter'}
+OPENCODE_BASES = {'deepseek': 'https://api.deepseek.com', 'openrouter': 'https://openrouter.ai/api/v1',
+                  'anthropic': 'https://api.anthropic.com'}
+OPENCODE_NAMES = {'deepseek': 'DeepSeek', 'openrouter': 'OpenRouter', 'anthropic': 'Anthropic'}
 
 
 def provider_balance(base, key):
@@ -711,6 +712,12 @@ def provider_balance(base, key):
     provider has no balance endpoint Codedy knows."""
     host = urllib.parse.urlparse(base).hostname or ''
     auth = {'Authorization': f'Bearer {key}', 'Accept': 'application/json'}
+    if host.endswith('anthropic.com'):
+        # Anthropic has no per-key balance endpoint (billing needs an Admin key); just confirm the
+        # key works and say it is pay-as-you-go. A bad key raises 401 -> "API key rejected".
+        fetch_json('https://api.anthropic.com/v1/organizations/me',
+                   {'x-api-key': key, 'anthropic-version': '2023-06-01'})
+        return {'left': 'pay-as-you-go · balance in Console'}
     if host.endswith('deepseek.com'):
         data = fetch_json('https://api.deepseek.com/user/balance', auth)
         infos = data.get('balance_infos') or []
