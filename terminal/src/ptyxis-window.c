@@ -544,8 +544,15 @@ codedy_no_tooltip_cb (GtkWidget  *widget,
 static void
 codedy_tab_silence_tooltips (GtkWidget *tab)
 {
+  GtkWidget *parent;
+
   if (g_object_get_data (G_OBJECT (tab), "codedy-no-tooltip") != NULL)
     return;
+
+  /* The tab's negative side margins (style.css) put its side borders, where the active tab's
+   * feet are drawn, outside the tabboxchild: let them show */
+  if ((parent = gtk_widget_get_parent (tab)))
+    gtk_widget_set_overflow (parent, GTK_OVERFLOW_VISIBLE);
 
   g_object_set_data (G_OBJECT (tab), "codedy-no-tooltip", GINT_TO_POINTER (1));
   g_signal_connect (tab, "notify::has-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);

@@ -174,7 +174,7 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
        * active tab and the hover pill are painted from non-overlapping gradient layers (GTK clips
        * all background layers alike, and drawn corners come out smoother than an inset shadow):
        *   active tab: body inside the side borders with 10px rounded top corners, running into
-       *               the terminal, plus a concave 12px "foot" in each side border at the bottom;
+       *               the terminal, plus a concave 12×18px "foot" in each side border at the bottom;
        *   hover pill: level with the active tab: the body's width and top, 6px short of the
        *               bottom (style.css pads the bottom by as much more, so the title sits in
        *               the middle of the pill), 10px corners.
@@ -198,12 +198,12 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
                                 " window.%s .window-contents tabbar tabbox.single-tab tab {"
                                 " background-color: transparent; border-radius: 0; box-shadow: none;"
                                 " background-image:"
-                                " radial-gradient(circle at 0%% 0%%, transparent 12px, %s 12.6px),"
-                                " radial-gradient(circle at 100%% 0%%, transparent 12px, %s 12.6px),"
+                                " radial-gradient(ellipse farthest-corner at 0%% 0%%, transparent 68%%, %s 70.7%%),"
+                                " radial-gradient(ellipse farthest-corner at 100%% 0%%, transparent 68%%, %s 70.7%%),"
                                 " radial-gradient(circle at 100%% 100%%, %s 9.4px, transparent 10px),"
                                 " radial-gradient(circle at 0%% 100%%, %s 9.4px, transparent 10px),"
                                 " linear-gradient(%s, %s), linear-gradient(%s, %s), linear-gradient(%s, %s);"
-                                " background-size: 12px 12px, 12px 12px, 10px 10px, 10px 10px,"
+                                " background-size: 12px 18px, 12px 18px, 10px 10px, 10px 10px,"
                                 " calc(100%% - 44px) 100%%, 10px calc(100%% - 10px), 10px calc(100%% - 10px);"
                                 " background-position: 0%% 100%%, 100%% 100%%, 12px 0, calc(100%% - 12px) 0,"
                                 " 50%% 0, 12px 100%%, calc(100%% - 12px) 100%%;"
