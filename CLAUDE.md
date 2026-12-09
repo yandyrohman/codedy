@@ -107,8 +107,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   (`ptyxis-window-dressing.c` + `style.css`): every tab has 12px transparent side borders. The active
   tab (also a single tab) and the hover pill are painted from non-overlapping gradient layers only
   (GTK clips all background layers alike; drawn corners are smoother than inset shadows): body with
-  rounded top running into the terminal plus concave 12px "feet" in the side borders; hover pill
-  inset 6px/5px with 10px corners. `tabboxchild` radius 0, tab transitions off (they left ghosts).
+  rounded top running into the terminal plus concave 12px "feet" in the side borders (tabs have
+  `margin: 0 -8px` so neighbours overlap the feet); hover pill level with the active tab's body
+  (same width and top, 6px short of the bottom, 10px corners). `tabboxchild` radius 0, tab transitions off (they left ghosts).
   Tabs and their buttons have `has-tooltip` forced off (`codedy_tab_silence_tooltips`, AdwTab
   re-enables it on title changes); the "+" is a square `button.codedy-new-tab`.
   The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the

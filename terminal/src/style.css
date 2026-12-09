@@ -182,6 +182,8 @@ tabbar tab {
   border-style: solid;
   border-color: transparent;
   border-width: 0 12px;
+  /* The side borders hold the active tab's feet; let neighbours overlap them */
+  margin: 0 -8px;
   padding: 7px 8px 7px 10px;
 }
 
