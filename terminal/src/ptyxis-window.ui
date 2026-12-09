@@ -637,11 +637,7 @@
                                 <lookup name="active-tab">PtyxisWindow</lookup>
                               </lookup>
                             </binding>
-                            <binding name="title">
-                              <lookup name="title" type="PtyxisTab">
-                                  <lookup name="active-tab">PtyxisWindow</lookup>
-                                </lookup>
-                            </binding>
+                            <property name="title">Codedy</property>
                           </object>
                         </child>
                         <child type="end">

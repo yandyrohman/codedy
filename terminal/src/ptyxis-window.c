@@ -482,6 +482,18 @@ codedy_tab_label_apply (GtkLabel *label)
 
   g_signal_handlers_block_by_func (label, codedy_tab_label_notify_cb, NULL);
 
+  /* Left-aligned tab titles (libadwaita centres them) */
+  {
+    GtkWidget *fading = gtk_widget_get_parent (GTK_WIDGET (label));
+
+    if (fading != NULL && g_object_class_find_property (G_OBJECT_GET_CLASS (fading), "align"))
+      g_object_set (fading, "align", 0.0f, NULL);
+    gtk_label_set_xalign (label, 0.0f);
+    /* AdwTab centres a title narrower than the tab: ask for more room than there is, so it
+     * starts at the left edge (the fading label clips it) */
+    gtk_label_set_width_chars (label, 200);
+  }
+
   if (account != NULL)
     {
       g_autofree char *markup =
@@ -492,7 +504,7 @@ codedy_tab_label_apply (GtkLabel *label)
        * second line falls outside the tab */
       gtk_label_set_single_line_mode (label, FALSE);
       gtk_label_set_lines (label, 2);
-      gtk_label_set_justify (label, GTK_JUSTIFY_CENTER);
+      gtk_label_set_justify (label, GTK_JUSTIFY_LEFT);
       gtk_widget_set_valign (GTK_WIDGET (label), GTK_ALIGN_CENTER);
       gtk_widget_set_valign (gtk_widget_get_parent (GTK_WIDGET (label)), GTK_ALIGN_CENTER);
       gtk_label_set_markup (label, markup);
@@ -611,12 +623,8 @@ bind_title_cb (GBinding     *binding,
                GValue       *to_value,
                gpointer      user_data)
 {
-  const char *str = g_value_get_string (from_value);
-
-  if (ptyxis_str_empty0 (str))
-    g_value_set_static_string (to_value, ptyxis_app_name ());
-  else
-    g_value_set_string (to_value, str);
+  /* Codedy: the window is always titled "Codedy"; the tabs say what runs in them */
+  g_value_set_static_string (to_value, "Codedy");
 
   return TRUE;
 }
