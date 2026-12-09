@@ -1662,8 +1662,9 @@ codedy_title_changed_cb (PtyxisTab   *self,
 
   if (value != NULL && value[0] != 0)
     {
-      /* The picker ("Codedy") and plain shells ("Terminal") get no spinner */
-      self->codedy_cli = !g_str_equal (value, "Codedy") && !g_str_equal (value, "Terminal");
+      /* The picker ("New Tab") and plain shells ("Terminal") get no spinner */
+      self->codedy_cli = !g_str_equal (value, "New Tab") && !g_str_equal (value, "Codedy") &&
+                         !g_str_equal (value, "Terminal");
       if (!self->codedy_cli)
         {
           g_clear_handle_id (&self->codedy_spin_source, g_source_remove);

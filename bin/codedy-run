@@ -50,7 +50,7 @@ set_account() {
 # "pick" comes from terminals built before the in-tab picker.
 [ "$account" = pick ] && account=
 if [ -z "$login" ] && [ -z "$account" ]; then
-    set_title Codedy
+    set_title "New Tab"
     choice="$(mktemp)"
     if ! /usr/local/bin/codedy-pick $cli "$choice"; then
         rm -f "$choice"

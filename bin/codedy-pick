@@ -103,6 +103,19 @@ def status_mtime():
         return 0
 
 
+def greeting():
+    """'Good evening, Yandi': by the hour, with the first name of the desktop user."""
+    import pwd
+    hour = time.localtime().tm_hour
+    part = ('morning' if 4 <= hour < 11 else 'afternoon' if hour < 18 else 'evening')
+    try:
+        entry = pwd.getpwuid(os.getuid())
+        name = (entry.pw_gecos.split(',')[0].strip() or entry.pw_name).split()[0]
+    except (KeyError, IndexError):
+        name = os.environ.get('USER') or ''
+    return f'Good {part}, {name.capitalize()}' if name else f'Good {part}'
+
+
 def title_of(cli, account, prefs):
     label = prefs['labels'].get(f'{cli}/{account["id"]}')
     if label:
@@ -171,7 +184,7 @@ def print_list(cli):
 
 CLI_ORDER = ['claude', 'codex', 'gemini', 'opencode']
 HOME = [
-    ('code', 'Code', 'Open Claude Code, Codex, Antigravity or OpenCode with one of your accounts'),
+    ('code', 'Code', 'Claude Code, Codex, Antigravity or OpenCode, with your accounts'),
     ('manage', 'Manage accounts', 'Add, rename, sign in again or remove accounts'),
     ('shell', 'Plain terminal', 'A normal shell, as you'),
 ]
@@ -373,7 +386,7 @@ class Picker:
         self.screen.erase()
         height, _ = self.screen.getmaxyx()
         if self.screen_name == 'home':
-            title = 'Codedy'
+            title = greeting()
             keys = '↑↓ move · Enter choose · 1-3 pick · d dashboard · q close'
         elif self.screen_name == 'manage':
             title = 'Manage accounts'
@@ -387,6 +400,10 @@ class Picker:
             keys = ('↑↓ move · Enter open · 1-9 pick · '
                     + ('a add account · ' if self.only else 'Esc back · ') + 'r refresh · q close')
         self.put(1, 2, title, curses.A_BOLD)
+        if self.screen_name == 'home':
+            now = time.localtime()
+            self.put(2, 2, time.strftime('%A, ', now) + str(now.tm_mday)
+                     + time.strftime(' %B · %H:%M', now), curses.A_DIM)
         if self.screen_name == 'code':
             self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
         blocks = self.blocks()
