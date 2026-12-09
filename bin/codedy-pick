@@ -272,6 +272,9 @@ class Picker:
         if curses.COLORS > 8:
             curses.init_pair(5, 8, -1)
             self.track = curses.color_pair(5)
+        # Accent for the selected choice: the mascot's green
+        curses.init_pair(6, 79 if curses.COLORS >= 256 else curses.COLOR_GREEN, -1)
+        self.accent = curses.color_pair(6)
         screen.keypad(True)
         screen.timeout(1000)
         self.pairs = {}
@@ -413,20 +416,32 @@ class Picker:
                     char, attr = '▀', self.pair(top, bottom)
                 self.put(y + line, x + col, char, attr)
 
+    # A choice: its number dim at the left, the title bold; the selected one in the accent
+    # colour with an accent bar down the whole block (added in blocks())
+
     def heading(self, i, text, extra=None):
         selected = i == self.index
-        mark = '▸' if selected else ' '
-        key = str(i + 1) if i < 9 else ' '
-        line = [(2, f'{mark} {key}  {text}', curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
+        line = [(INDENT, text, curses.A_BOLD | (self.accent if selected else 0))]
+        if i < 9:
+            line.append((4, str(i + 1), self.accent if selected else curses.A_DIM))
         if extra:
-            line.append((len(text) + 9, extra, curses.color_pair(4)))
+            line.append((INDENT + len(text) + 2, extra, curses.color_pair(4)))
         return line
 
     def add_line(self, i, cli):
-        selected = i == self.index
-        key = str(i + 1) if i < 9 else ' '
-        text = f'{"▸" if selected else " "} {key}  + Add {CLI_NAMES[cli]} account'
-        return [(2, text, curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
+        return self.heading(i, f'+ Add {CLI_NAMES[cli]} account')
+
+    def detail(self, i, text, attr=curses.A_DIM):
+        # The selected choice's description is read at full strength
+        if i == self.index and attr == curses.A_DIM:
+            attr = 0
+        return [(INDENT, text, attr)]
+
+    def marked(self, i, lines, skip=0):
+        """The accent bar beside the selected choice's lines (not its group header)."""
+        if i != self.index:
+            return lines
+        return lines[:skip] + [[(2, '▌', self.accent)] + line for line in lines[skip:]]
 
     def bar_layout(self, usage):
         """One layout for every bar on the screen, so they all line up: label column as wide
@@ -450,12 +465,12 @@ class Picker:
         out = []
         if self.screen_name == 'home':
             for i, (key, name, about) in enumerate(HOME):
-                out.append([self.heading(i, name), [(INDENT, about, curses.A_DIM)]])
+                out.append(self.marked(i, [self.heading(i, name), self.detail(i, about)]))
             return out
         if self.screen_name == 'account':
             for i, (key, name, about) in enumerate(ACTIONS):
                 attr = curses.color_pair(3) if key == 'remove' else curses.A_DIM
-                out.append([self.heading(i, name), [(INDENT, about, attr)]])
+                out.append(self.marked(i, [self.heading(i, name), self.detail(i, about, attr)]))
             return out
         last = self.prefs.get('last_pick')
         show_usage = self.screen_name == 'code'
@@ -468,9 +483,10 @@ class Picker:
             if cli != previous_cli and not self.only:
                 lines.append([(2, CLI_NAMES[cli].upper(), curses.color_pair(4) | curses.A_BOLD)])
                 previous_cli = cli
+            header = len(lines)
             if account_id == 'new':
                 lines.append(self.add_line(i, cli))
-                out.append(lines)
+                out.append(self.marked(i, lines, header))
                 continue
             account = self.account(cli, account_id)
             extra = 'last used' if show_usage and last == [cli, account_id] else None
@@ -480,13 +496,13 @@ class Picker:
             if not self.entry(cli).get('installed', True):
                 detail = 'not installed; it is installed first'
             if detail:
-                lines.append([(INDENT, detail, curses.A_DIM)])
+                lines.append(self.detail(i, detail))
             for label, percent, text in usage.get((cli, account_id), []):
                 if label is None:
                     lines.append([(INDENT, text, curses.A_DIM)])
                 else:
                     lines.append(self.bar_line(label, percent, text, layout))
-            out.append(lines)
+            out.append(self.marked(i, lines, header))
         return out
 
     def draw(self):

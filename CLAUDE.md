@@ -49,6 +49,9 @@ No build step except the terminal; files are copied to system locations by `inst
   account" → `CLI new`; per account Open, Rename… (labels in prefs), Sign in again → `CLI login:ID`,
   Remove → `sudo codedy-account remove`) / Plain terminal (`shell -`). It writes "CLI ACCOUNT";
   `codedy-run` then runs `codedy-account exec` (or `login … --then-run`).
+  Choices: number dim at column 4, title bold at `INDENT`; the selected one has an accent bar
+  (`▌`, the mascot's green, colour 79) down its block (`marked()`), an accent title and its
+  description at full strength (no reverse video).
   `codedy-run <cli>` (desktop actions) shows only that CLI's accounts. The dashboard's Open passes
   `--account` and skips the picker.
 - Tab title + account line: `codedy-run` (and `codedy-account login --then-run`) send OSC 666
