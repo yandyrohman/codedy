@@ -2050,11 +2050,9 @@ ptyxis_window_add_theme_controls (PtyxisWindow *self)
                            G_CONNECT_SWAPPED);
   g_action_map_add_action (G_ACTION_MAP (self), G_ACTION (self->interface_style_action));
 
-  popover = gtk_menu_button_get_popover (self->primary_menu_button);
-  selector = g_object_new (PTYXIS_TYPE_THEME_SELECTOR,
-                           "action-name", "win.interface-style",
-                           NULL);
-  gtk_popover_menu_add_child (GTK_POPOVER_MENU (popover), selector, "interface-style");
+  /* Codedy: no follow-system/light/dark selector in ☰ (the owner doesn't need it) */
+  (void)popover;
+  (void)selector;
 }
 
 static void

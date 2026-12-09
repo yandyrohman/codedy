@@ -761,11 +761,6 @@
   <menu id="primary_menu">
     <section>
       <item>
-        <attribute name="custom">interface-style</attribute>
-      </item>
-    </section>
-    <section>
-      <item>
         <attribute name="custom">zoom</attribute>
       </item>
     </section>
@@ -862,6 +857,10 @@
         <attribute name="id">set-title</attribute>
         <attribute name="label">_Rename…</attribute>
         <attribute name="action">win.set-title</attribute>
+      </item>
+      <item>
+        <attribute name="label">Change T_heme…</attribute>
+        <attribute name="action">win.session-palette-dialog</attribute>
       </item>
     </section>
     <section>

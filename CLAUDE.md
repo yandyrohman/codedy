@@ -121,7 +121,10 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
   of the window Preferences is transient for.
 - Tab title: right-click → Rename… → `win.set-title` (`ptyxis-title-dialog`; the menu selects the
-  clicked tab first). Double-click does nothing (the owner's choice). The tab bar is shown even with
+  clicked tab first; Cancel/Save in its header, Enter saves, the title applies only on save, the
+  entry is focused on map because AdwDialog focuses its first button). Right-click → Change Theme…
+  = `win.session-palette-dialog`. ☰ has no follow-system/light/dark selector (the owner's choice;
+  `win.interface-style` still exists). Double-click does nothing (the owner's choice). The tab bar is shown even with
   one tab (`update_visible_and_maybe_close`), so the account line and spinner are always visible.
   Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 1000, because AdwTab
   centres a title narrower than the tab). The window/header title is always "Codedy"

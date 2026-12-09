@@ -46,14 +46,31 @@ G_DEFINE_FINAL_TYPE (PtyxisTitleDialog, ptyxis_title_dialog, ADW_TYPE_DIALOG)
 
 static GParamSpec *properties [N_PROPS];
 
+/* Codedy: the title is applied on Save or Enter; Cancel/Escape leave it as it was */
 static void
-ptyxis_title_dialog_activate_cb (PtyxisTitleDialog *self,
-                                 GtkEntry          *entry)
+ptyxis_title_dialog_save_cb (PtyxisTitleDialog *self)
 {
   g_assert (PTYXIS_IS_TITLE_DIALOG (self));
-  g_assert (GTK_IS_ENTRY (entry));
 
+  ptyxis_tab_set_title_prefix (self->tab, gtk_editable_get_text (GTK_EDITABLE (self->entry)));
   adw_dialog_close (ADW_DIALOG (self));
+}
+
+static gboolean
+ptyxis_title_dialog_focus_entry (gpointer data)
+{
+  PtyxisTitleDialog *self = data;
+
+  gtk_widget_grab_focus (GTK_WIDGET (self->entry));
+  return G_SOURCE_REMOVE;
+}
+
+/* AdwDialog focuses its first button when presented; type into the title instead */
+static void
+ptyxis_title_dialog_map_cb (PtyxisTitleDialog *self)
+{
+  g_idle_add_full (G_PRIORITY_DEFAULT_IDLE, ptyxis_title_dialog_focus_entry,
+                   g_object_ref (self), g_object_unref);
 }
 
 static void
@@ -65,8 +82,8 @@ ptyxis_title_dialog_constructed (GObject *object)
 
   G_OBJECT_CLASS (ptyxis_title_dialog_parent_class)->constructed (object);
 
-  g_object_bind_property (self->tab, "title-prefix", self->entry, "text",
-                          G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
+  gtk_editable_set_text (GTK_EDITABLE (self->entry), ptyxis_tab_get_title_prefix (self->tab) ?: "");
+  g_signal_connect (self, "map", G_CALLBACK (ptyxis_title_dialog_map_cb), NULL);
   g_object_bind_property (self->tab, "ignore-osc-title", self->toggle_prefix_only, "active",
                           G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL | G_BINDING_INVERT_BOOLEAN);
 }
@@ -146,7 +163,8 @@ ptyxis_title_dialog_class_init (PtyxisTitleDialogClass *klass)
   gtk_widget_class_bind_template_child (widget_class, PtyxisTitleDialog, entry);
   gtk_widget_class_bind_template_child (widget_class, PtyxisTitleDialog, toggle_prefix_only);
 
-  gtk_widget_class_bind_template_callback (widget_class, ptyxis_title_dialog_activate_cb);
+  gtk_widget_class_bind_template_callback (widget_class, ptyxis_title_dialog_save_cb);
+  gtk_widget_class_bind_template_callback (widget_class, adw_dialog_close);
 
   gtk_widget_class_add_binding_action (widget_class, GDK_KEY_Escape, 0, "window.close", NULL);
 }

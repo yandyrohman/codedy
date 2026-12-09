@@ -23,7 +23,27 @@
     <child>
       <object class="AdwToolbarView">
         <child type="top">
-          <object class="AdwHeaderBar"/>
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">false</property>
+            <property name="show-end-title-buttons">false</property>
+            <child type="start">
+              <object class="GtkButton">
+                <property name="label">_Cancel</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="adw_dialog_close" swapped="true" object="PtyxisTitleDialog"/>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton">
+                <property name="label">_Save</property>
+                <property name="use-underline">true</property>
+                <signal name="clicked" handler="ptyxis_title_dialog_save_cb" swapped="true" object="PtyxisTitleDialog"/>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
         </child>
         <property name="content">
           <object class="AdwPreferencesGroup">
@@ -34,7 +54,7 @@
             <child>
               <object class="AdwEntryRow" id="entry">
                 <property name="title">Title</property>
-                <signal name="activate" handler="ptyxis_title_dialog_activate_cb" swapped="true"/>
+                <signal name="entry-activated" handler="ptyxis_title_dialog_save_cb" swapped="true"/>
               </object>
             </child>
             <child>
