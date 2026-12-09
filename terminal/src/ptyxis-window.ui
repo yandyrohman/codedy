@@ -206,6 +206,21 @@
             <property name="action">action(page.next)</property>
           </object>
         </child>
+        <!-- Codedy: Ctrl+Down / Ctrl+Up give the active tab the next / previous theme -->
+        <child>
+          <object class="GtkShortcut">
+            <property name="trigger">&lt;Control&gt;Down</property>
+            <property name="action">action(win.cycle-palette)</property>
+            <property name="arguments">1</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkShortcut">
+            <property name="trigger">&lt;Control&gt;Up</property>
+            <property name="action">action(win.cycle-palette)</property>
+            <property name="arguments">-1</property>
+          </object>
+        </child>
         <child>
           <object class="GtkShortcut">
             <binding name="trigger">

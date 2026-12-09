@@ -2235,6 +2235,42 @@ ptyxis_window_session_palette_action (GtkWidget  *widget,
   ptyxis_window_set_session_palette (self, palette);
 }
 
+/* Codedy: Ctrl+Down / Ctrl+Up give the active tab the next / previous theme, in the order of
+ * Change Theme… (wrapping) */
+static void
+ptyxis_window_cycle_palette_action (GtkWidget  *widget,
+                                    const char *action_name,
+                                    GVariant   *param)
+{
+  PtyxisWindow *self = (PtyxisWindow *)widget;
+  GListModel *all = ptyxis_palette_get_all ();
+  PtyxisPalette *current = ptyxis_window_get_effective_palette (self);
+  int step = g_variant_get_int32 (param);
+  guint n = g_list_model_get_n_items (all);
+  guint index = 0;
+  g_autoptr(PtyxisPalette) next = NULL;
+
+  g_assert (PTYXIS_IS_WINDOW (self));
+
+  if (n == 0 || ptyxis_window_get_active_tab (self) == NULL)
+    return;
+
+  for (guint i = 0; i < n; i++)
+    {
+      g_autoptr(PtyxisPalette) palette = g_list_model_get_item (all, i);
+
+      if (current != NULL &&
+          g_strcmp0 (ptyxis_palette_get_id (palette), ptyxis_palette_get_id (current)) == 0)
+        {
+          index = i;
+          break;
+        }
+    }
+
+  next = g_list_model_get_item (all, (index + n + (step % (int)n)) % n);
+  ptyxis_window_set_session_palette (self, next);
+}
+
 static GtkWidget *
 create_session_palette_preview (gpointer item,
                                 gpointer user_data)
@@ -2871,6 +2907,7 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_install_action (widget_class, "win.manage-accounts", NULL, ptyxis_window_manage_accounts_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette", "s", ptyxis_window_session_palette_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette-dialog", NULL, ptyxis_window_session_palette_dialog_action);
+  gtk_widget_class_install_action (widget_class, "win.cycle-palette", "i", ptyxis_window_cycle_palette_action);
   gtk_widget_class_install_action (widget_class, "win.new-window", "(ss)", ptyxis_window_new_window_action);
   gtk_widget_class_install_action (widget_class, "win.new-terminal", "(ss)", ptyxis_window_new_terminal_action);
   gtk_widget_class_install_action (widget_class, "win.fullscreen", NULL, ptyxis_window_fullscreen_action);

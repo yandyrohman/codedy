@@ -129,6 +129,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   ☰ → Accounts… = `win.open-accounts`. Ctrl+Left / Ctrl+Right switch to the tab on the left /
   right (fixed `GtkShortcut`s in `ptyxis-window.ui` → `page.previous`/`page.next`, wrapping; they
   take those keys from the shell's word movement), besides Ctrl+Page Up/Down.
+  Ctrl+Down / Ctrl+Up give the active tab the next / previous theme in Change Theme…'s order
+  (`win.cycle-palette`, wrapping).
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
