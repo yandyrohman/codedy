@@ -93,8 +93,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   `codedy-run`, i.e. the picker). The gear at the header's left (`new_terminal_button`) is
   `win.manage-accounts`: a tab running `codedy-run --manage` (picker starts on Manage accounts);
   the profiles/containers menu next to it is always hidden. Tabs are 260px (`CODEDY_TAB_WIDTH`):
-  they expand, and `codedy_tab_width_layout_cb` sizes `codedy_tab_spacer` (after "+", in the tab
-  bar's end-action box) to take the rest. It runs on the frame clock's "layout" signal after GTK's
+  they expand, and `codedy_tab_width_layout_cb` sizes `codedy_tab_spacer` (before "+", which
+  sits at the right end, in the tab bar's end-action box) to take the rest. It runs on the frame clock's "layout" signal after GTK's
   own layout (connected in realize), measures the normal tabs' `tabboxchild`ren (widest = a fully
   open tab, so it follows open/close animations) and uses only values from that one allocation
   (scrolled + spacer width = room); resizing the spacer makes GDK repeat layout in the same frame,

@@ -665,9 +665,12 @@
                 <property name="visible">false</property>
                 <property name="view">tab_view</property>
                 <!-- Codedy: browser-like tabs (CODEDY_TAB_WIDTH each, see codedy_tab_width_tick) with
-                     "+" right after the last one; codedy_tab_spacer takes the rest of the bar -->
+                     codedy_tab_spacer taking the rest of the bar before "+" at the right end -->
                 <property name="end-action-widget">
                   <object class="GtkBox">
+                    <child>
+                      <object class="GtkBox" id="codedy_tab_spacer"/>
+                    </child>
                     <child>
                   <object class="GtkButton">
                     <property name="icon-name">list-add-symbolic</property>
@@ -681,9 +684,6 @@
                       <class name="codedy-new-tab"/>
                     </style>
                   </object>
-                    </child>
-                    <child>
-                      <object class="GtkBox" id="codedy_tab_spacer"/>
                     </child>
                   </object>
                 </property>
