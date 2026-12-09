@@ -309,6 +309,53 @@ mix (const GdkRGBA *fg,
   return dest;
 }
 
+static double
+codedy_luminance (const GdkRGBA *c)
+{
+  double v[3] = { c->red, c->green, c->blue };
+
+  for (guint i = 0; i < 3; i++)
+    v[i] = v[i] <= 0.04045 ? v[i] / 12.92 : pow ((v[i] + 0.055) / 1.055, 2.4);
+
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+
+static double
+codedy_contrast (const GdkRGBA *a,
+                 const GdkRGBA *b)
+{
+  double la = codedy_luminance (a);
+  double lb = codedy_luminance (b);
+
+  return (MAX (la, lb) + 0.05) / (MIN (la, lb) + 0.05);
+}
+
+/* Codedy: on very dark backgrounds shading barely changes anything, so the tab bar, the active
+ * tab (terminal colour) and the terminal ran together. Tint the titlebar towards the foreground
+ * until it clearly stands apart. Themes already as distinct as Ubuntu (≈ 1.09) keep theirs. */
+#define CODEDY_TITLEBAR_OK_CONTRAST     1.085
+#define CODEDY_TITLEBAR_TARGET_CONTRAST 1.15
+
+static GdkRGBA
+codedy_distinct_titlebar (const GdkRGBA *titlebar,
+                          const GdkRGBA *background,
+                          const GdkRGBA *foreground)
+{
+  GdkRGBA ret = *titlebar;
+
+  if (codedy_contrast (&ret, background) >= CODEDY_TITLEBAR_OK_CONTRAST)
+    return ret;
+
+  for (double f = .02; f <= .4 && codedy_contrast (&ret, background) < CODEDY_TITLEBAR_TARGET_CONTRAST; f += .01)
+    {
+      ret.red = (1 - f) * titlebar->red + f * foreground->red;
+      ret.green = (1 - f) * titlebar->green + f * foreground->green;
+      ret.blue = (1 - f) * titlebar->blue + f * foreground->blue;
+    }
+
+  return ret;
+}
+
 static gboolean
 ptyxis_palette_load_face (const char         *path,
                           PtyxisPaletteFace  *face,
@@ -359,7 +406,13 @@ ptyxis_palette_load_face (const char         *path,
   if (!ptyxis_palette_load_color (path, &face->titlebar_foreground, key_file, scheme, "TitlebarForeground", NULL))
     face->titlebar_foreground = _gdk_rgba_shade (&face->foreground, dark ? 1.25 : .95);
   if (!ptyxis_palette_load_color (path, &face->titlebar_background, key_file, scheme, "TitlebarBackground", NULL))
-    face->titlebar_background = dark ? _gdk_rgba_shade (&face->background, 1.25) : face->background;
+    {
+      face->titlebar_background = dark ? _gdk_rgba_shade (&face->background, 1.25) : face->background;
+      if (dark)
+        face->titlebar_background = codedy_distinct_titlebar (&face->titlebar_background,
+                                                              &face->background,
+                                                              &face->foreground);
+    }
 
   if (!ptyxis_palette_load_color (path, &face->visual_bell.foreground, key_file, scheme, "BellForeground", NULL))
     face->visual_bell.foreground = face->titlebar_foreground;

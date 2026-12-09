@@ -144,7 +144,10 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   while hidden shows "✓ " until it is mapped again.
 - `restore-session` defaults to false (every launch is a clean window).
 - Themes: only the built-in palettes in `terminal/src/palettes/` (listed in `ptyxis.gresource.xml`),
-  all dark and `Primary=true`, ordered by their `Order=` key. Default `ubuntu`. New themes need a
+  all dark and `Primary=true`, ordered by their `Order=` key. Default `ubuntu`. Without
+  `TitlebarBackground` the titlebar is the background shaded 1.25×, which on near-black themes
+  equals the terminal: `codedy_distinct_titlebar` (`ptyxis-palette.c`) tints it towards the
+  foreground to WCAG contrast 1.15 when it is below 1.085 (Ubuntu ≈ 1.09 stays as is). New themes need a
   clearly different background and a unique `Order=`.
 - `install.sh` rebuilds only when the hash of `terminal/` changes (`.source-hash` in the prefix).
 - Upstream upgrade: replace `terminal/` with the new tag, then reapply `git diff ce6c5a7 -- terminal/`.
