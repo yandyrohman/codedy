@@ -201,7 +201,8 @@ def prepare(cli, account):
 
 
 def base_env(extra):
-    keep = ('TERM', 'COLORTERM', 'WAYLAND_DISPLAY', 'DISPLAY', 'LANG', 'LC_ALL', 'CODEDY_USER')
+    keep = ('TERM', 'COLORTERM', 'WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY', 'LANG', 'LC_ALL',
+            'CODEDY_USER')
     env = {k: os.environ[k] for k in keep if os.environ.get(k) is not None}
     env.update({
         'HOME': ROOT,

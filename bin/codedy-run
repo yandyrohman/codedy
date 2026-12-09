@@ -100,10 +100,18 @@ if ! sudo /usr/local/bin/codedy-install-cli --check "$cli"; then
     echo
 fi
 
+# Clipboard (pasting images into the CLIs): root has no XDG_RUNTIME_DIR, so give it the full
+# path of the Wayland socket for wl-paste, and the X authority for xclip. The user's runtime
+# dir itself is not passed, so root never writes files into it.
+wayland="$WAYLAND_DISPLAY"
+if [ -n "$wayland" ] && [ "${wayland#/}" = "$wayland" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
+    wayland="$XDG_RUNTIME_DIR/$wayland"
+fi
+
 as_root() {
     sudo env \
         CODEDY_USER="$USER" \
-        WAYLAND_DISPLAY="$WAYLAND_DISPLAY" DISPLAY="$DISPLAY" \
+        WAYLAND_DISPLAY="$wayland" DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
         TERM="${TERM:-xterm-256color}" COLORTERM="${COLORTERM:-truecolor}" \
         LANG="${LANG:-C.UTF-8}" \
         /usr/local/bin/codedy-account "$@"
