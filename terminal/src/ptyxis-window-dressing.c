@@ -170,6 +170,10 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
       g_string_append_printf (string,
                               "window.%s:backdrop .window-contents revealer > windowhandle { color: mix(%s,%s,.025); background-color: mix(%s,%s,.99); }\n",
                               self->css_class, fg, bg, fg, bg);
+      /* Codedy: the row of tabs sits between the header and the terminal, in a shade between both */
+      g_string_append_printf (string,
+                              "window.%s .window-contents tabbar .box { background-color: mix(%s,%s,.5); }\n",
+                              self->css_class, titlebar_bg, bg);
 
       if (visual_process_leader)
         {
