@@ -72,8 +72,8 @@ No build step except the terminal; files are copied to system locations by `inst
   config, `provider_balance`): DeepSeek `GET /user/balance`, Netra through its MCP server
   (`api.netraruntime.com/mcp`, tool `netra_get_balance`, nano-USD), anything else OpenRouter-style
   `GET {baseURL}/credits` (Yupi: package credits + `expires_at`); Anthropic has no per-key balance
-  endpoint (billing needs an Admin key), so it only validates the key via `/v1/organizations/me` and
-  shows "pay-as-you-go". Such windows carry `left` (text),
+  endpoint (billing needs an Admin key), so it gets no line. The account's detail line is just
+  "API keys" (no count). Such windows carry `left` (text),
   a percent only when the total bought is known, and `reset_word: expires`; without a percent the
   picker and dashboard show the text with no bar. Providers without a known endpoint are skipped.
   Tokens are never refreshed by Codedy (that could sign a running CLI out); expired = last measured

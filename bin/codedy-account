@@ -701,9 +701,9 @@ def load_jsonc(path):
 
 
 # Providers OpenCode knows without a baseURL in its config
-OPENCODE_BASES = {'deepseek': 'https://api.deepseek.com', 'openrouter': 'https://openrouter.ai/api/v1',
-                  'anthropic': 'https://api.anthropic.com'}
-OPENCODE_NAMES = {'deepseek': 'DeepSeek', 'openrouter': 'OpenRouter', 'anthropic': 'Anthropic'}
+# (Anthropic is left out on purpose: it has no per-key balance, so it gets no line.)
+OPENCODE_BASES = {'deepseek': 'https://api.deepseek.com', 'openrouter': 'https://openrouter.ai/api/v1'}
+OPENCODE_NAMES = {'deepseek': 'DeepSeek', 'openrouter': 'OpenRouter'}
 
 
 def provider_balance(base, key):
@@ -713,11 +713,7 @@ def provider_balance(base, key):
     host = urllib.parse.urlparse(base).hostname or ''
     auth = {'Authorization': f'Bearer {key}', 'Accept': 'application/json'}
     if host.endswith('anthropic.com'):
-        # Anthropic has no per-key balance endpoint (billing needs an Admin key); just confirm the
-        # key works and say it is pay-as-you-go. A bad key raises 401 -> "API key rejected".
-        fetch_json('https://api.anthropic.com/v1/organizations/me',
-                   {'x-api-key': key, 'anthropic-version': '2023-06-01'})
-        return {'left': 'pay-as-you-go · balance in Console'}
+        return None  # no per-key balance endpoint: not shown
     if host.endswith('deepseek.com'):
         data = fetch_json('https://api.deepseek.com/user/balance', auth)
         infos = data.get('balance_infos') or []
@@ -789,9 +785,8 @@ def opencode_info(cli, account):
     providers = sorted(set(data) | set(keys))
     if not providers:
         return {'signed_in': False}, None
-    # The provider names show up on the balance lines below, so the detail line is just a count
-    count = f'{len(providers)} provider' + ('' if len(providers) == 1 else 's')
-    info = {'signed_in': True, 'auth': count, 'providers': providers}
+    # The provider names show up on the balance lines below, so the detail line stays generic
+    info = {'signed_in': True, 'auth': 'API keys', 'providers': providers}
 
     def usage():
         """Prepaid balance per provider key (OpenCode itself reports no limits)."""
