@@ -17,6 +17,7 @@ Exits 1 when closed without a choice. Runs as the desktop user; reads
 import curses
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -115,6 +116,32 @@ def greeting():
     except (KeyError, IndexError):
         name = os.environ.get('USER') or ''
     return f'Good {part}, {name.capitalize()}' if name else f'Good {part}'
+
+
+# The mascot from the app icon as pixel art, drawn with half blocks (two pixels per cell):
+# a green body with arms and four legs, and ">_" for eyes. '#' body, 'a' arm, 'l' leg,
+# 'E' the ">" eye (blinks), '_' the cursor (blinks like a terminal cursor).
+MASCOT = [
+    '   ####################   ',
+    '   ####################   ',
+    '   ####################   ',
+    '   ###EE###############   ',
+    '   ###EE###############   ',
+    'aaa#####EE#############aaa',
+    'aaa#####EE#############aaa',
+    'aaa###EE####_____######aaa',
+    'aaa###EE####_____######aaa',
+    '   ####################   ',
+    '   ####################   ',
+    '   ####################   ',
+    '     ll ll      ll ll     ',
+    '     ll ll      ll ll     ',
+    '     ll ll      ll ll     ',
+    '     ll ll      ll ll     ',
+]
+MASCOT_CLOSED = {(5, c) for c in range(6, 10)} | {(6, c) for c in range(6, 10)}
+MASCOT_WIDTH = len(MASCOT[0])
+MASCOT_HEIGHT = len(MASCOT) // 2
 
 
 def title_of(cli, account, prefs):
@@ -231,6 +258,9 @@ class Picker:
             self.track = curses.color_pair(5)
         screen.keypad(True)
         screen.timeout(1000)
+        self.pairs = {}
+        self.blink_at = time.monotonic() + random.uniform(1.5, 3)
+        self.blinks = 0
 
     # ---- state ----
 
@@ -308,6 +338,64 @@ class Picker:
                 self.screen.addnstr(y, x, text, width - 1 - x, attr)
             except curses.error:
                 pass
+
+    # ---- mascot ----
+
+    def mascot_color(self, row, kind):
+        """256-colour greens like the icon's gradient (top light, bottom dark); 8 colours: green."""
+        if curses.COLORS < 256:
+            return curses.COLOR_BLACK if kind == 'eye' else curses.COLOR_GREEN
+        if kind == 'eye':
+            return 236
+        if kind == 'leg':
+            return 29
+        return 122 if row < 4 else 79 if row < 8 else 36
+
+    def pair(self, fg, bg):
+        if (fg, bg) not in self.pairs:
+            number = 16 + len(self.pairs)
+            if number >= curses.COLOR_PAIRS:
+                return 0
+            curses.init_pair(number, fg, bg)
+            self.pairs[(fg, bg)] = number
+        return curses.color_pair(self.pairs[(fg, bg)])
+
+    def mascot_pixel(self, row, col, now):
+        char = MASCOT[row][col]
+        eyes_closed = now >= self.blink_at
+        cursor_on = int(now / .53) % 2 == 0
+        if eyes_closed and (row, col) in MASCOT_CLOSED:
+            return self.mascot_color(row, 'eye')
+        if char == 'E':
+            return self.mascot_color(row, 'body' if eyes_closed else 'eye')
+        if char == '_':
+            return self.mascot_color(row, 'eye' if cursor_on else 'body')
+        if char in '#a':
+            return self.mascot_color(row, 'body')
+        if char == 'l':
+            return self.mascot_color(row, 'leg')
+        return -1
+
+    def draw_mascot(self, y, x):
+        now = time.monotonic()
+        # A blink lasts 150 ms; now and then a second one follows
+        if now >= self.blink_at + .15:
+            self.blinks += 1
+            double = self.blinks % 3 == 0 and now - self.blink_at < .5
+            self.blink_at = now + (.18 if double else random.uniform(2.5, 5))
+        for line in range(MASCOT_HEIGHT):
+            for col in range(MASCOT_WIDTH):
+                top = self.mascot_pixel(2 * line, col, now)
+                bottom = self.mascot_pixel(2 * line + 1, col, now)
+                if top == -1 and bottom == -1:
+                    continue
+                if top == bottom:
+                    char, attr = '█', self.pair(top, -1)
+                elif top == -1:
+                    char, attr = '▄', self.pair(bottom, -1)
+                else:
+                    char, attr = '▀', self.pair(top, bottom)
+                self.put(y + line, x + col, char, attr)
 
     def heading(self, i, text, extra=None):
         selected = i == self.index
@@ -402,16 +490,26 @@ class Picker:
             title = f'{CLI_NAMES[self.only]} · which account?' if self.only else 'Code · which account?'
             keys = ('↑↓ move · Enter open · 1-9 pick · '
                     + ('a add account · ' if self.only else 'Esc back · ') + 'r refresh · q close')
-        self.put(1, 2, title, curses.A_BOLD)
+        mascot = (self.screen_name == 'home' and height >= 20
+                  and self.width() >= MASCOT_WIDTH + 30)
+        top = 4
+        if mascot:
+            # Mascot at the top left, the greeting beside it, the choices below
+            self.draw_mascot(1, 2)
+            title_y, title_x = 1 + MASCOT_HEIGHT // 2 - 1, MASCOT_WIDTH + 6
+            top = MASCOT_HEIGHT + 3
+        else:
+            title_y, title_x = 1, 2
+        self.put(title_y, title_x, title, curses.A_BOLD)
         if self.screen_name == 'home':
             now = time.localtime()
-            self.put(2, 2, time.strftime('%A, ', now) + str(now.tm_mday)
+            self.put(title_y + 1, title_x, time.strftime('%A, ', now) + str(now.tm_mday)
                      + time.strftime(' %B · %H:%M', now), curses.A_DIM)
         if self.screen_name == 'code':
             self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
         blocks = self.blocks()
         # Scroll so the selected choice stays visible
-        area = max(1, height - 6)
+        area = max(1, height - top - 2)
         starts, y = [], 0
         for b in blocks:
             starts.append(y)
@@ -426,7 +524,7 @@ class Picker:
                 row = start + n - self.top
                 if 0 <= row < area:
                     for x, text, attr in segments:
-                        self.put(4 + row, x, text, attr)
+                        self.put(top + row, x, text, attr)
         if self.message:
             self.put(height - 2, 2, self.message, curses.color_pair(2))
         self.put(height - 1, 2, keys, curses.A_DIM)
@@ -546,6 +644,8 @@ class Picker:
     def run(self):
         refresh_status()
         while True:
+            # The mascot on the home screen is animated
+            self.screen.timeout(100 if self.screen_name == 'home' else 1000)
             self.draw()
             key = self.screen.getch()
             if key == -1:

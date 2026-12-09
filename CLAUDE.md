@@ -39,8 +39,11 @@ No build step except the terminal; files are copied to system locations by `inst
   are symlinks back to root's files and are refreshed on every launch. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
 - Startup and every new tab run the same thing: `codedy-run` with no CLI, which shows the curses
-  picker `bin/codedy-pick` in the tab (tab title "New Tab"). Home screen (greeting by the hour
-  with the desktop user's first name, plus date and time): Code (every account of every CLI, grouped, with
+  picker `bin/codedy-pick` in the tab (tab title "New Tab"). Home screen (the icon's mascot as
+  half-block pixel art, `MASCOT`, at the top left when the tab is at least 20 rows × 56 columns:
+  the ">" eye blinks every 2.5–5 s, sometimes twice, the "_" blinks like a cursor; the screen
+  redraws every 100 ms there; greeting by the hour with the desktop user's first name, plus date
+  and time): Code (every account of every CLI, grouped, with
   5-hour/weekly bars, all aligned to one layout) / Manage accounts (every account + "Add <CLI>
   account" → `CLI new`; per account Open, Rename… (labels in prefs), Sign in again → `CLI login:ID`,
   Remove → `sudo codedy-account remove`) / Plain terminal (`shell -`). It writes "CLI ACCOUNT";
