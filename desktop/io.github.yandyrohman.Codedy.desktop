@@ -2,8 +2,8 @@
 Type=Application
 Name=Codedy
 GenericName=AI coding CLIs (root)
-Comment=Open Claude Code, Antigravity CLI, Codex or OpenCode as root with the account you pick
-Exec=/usr/local/bin/codedy-accounts
+Comment=Open Claude Code, Codex, Antigravity CLI or OpenCode as root: pick the CLI and the account in the terminal
+Exec=/usr/local/bin/codedy-terminal --new-window -x /usr/local/bin/codedy-run
 Icon=codedy
 Terminal=false
 Categories=Development;

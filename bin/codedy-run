@@ -1,13 +1,16 @@
 #!/bin/bash
 # Run an AI CLI as root, signed in as one of its Codedy accounts:
+#   codedy-run                                   choose a CLI, then an account, inside this tab
 #   codedy-run CLI [--account ID] [ARGS...]      CLI = claude | gemini | codex | opencode
 #   codedy-run CLI --login ID|new [--then-run]   sign in (new = add an account)
-# Without --account the tab first shows the account picker (codedy-pick), even with
-# one account. The terminal's new-tab menu, the launcher and the dashboard start CLIs here.
-# Sign-in pages opened by a CLI go to the desktop user's Chrome (lib/open-in-user-chrome).
+# Without --account the tab first shows the picker (codedy-pick), even with one account.
+# The app icon, the terminal's new-tab menu and the dashboard start CLIs here.
 
-cli="${1:-claude}"
-shift
+cli=
+case "${1:-}" in
+    ""|-*) ;;
+    *) cli="$1"; shift ;;
+esac
 account=
 login=
 then_run=
@@ -20,6 +23,37 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+cd "$HOME" 2>/dev/null || cd /
+
+pause() {
+    echo
+    read -rp "$1 Press Enter to close..."
+}
+
+set_title() {
+    printf '\033]0;%s\007' "$1"
+}
+
+# No account given: choose it (and the CLI, when none was given) inside this tab.
+# "pick" comes from terminals built before the in-tab picker.
+[ "$account" = pick ] && account=
+if [ -z "$login" ] && [ -z "$account" ]; then
+    set_title Codedy
+    choice="$(mktemp)"
+    if ! /usr/local/bin/codedy-pick $cli "$choice"; then
+        rm -f "$choice"
+        exit 0
+    fi
+    read -r cli account < "$choice"
+    rm -f "$choice"
+    clear
+fi
+
+if [ "$cli" = shell ]; then
+    set_title Terminal
+    exec "${SHELL:-/bin/bash}" -l
+fi
+
 case "$cli" in
     claude) name="Claude Code" ;;
     gemini) name="Antigravity CLI" ;;
@@ -27,13 +61,13 @@ case "$cli" in
     opencode) name="OpenCode" ;;
     *) echo "Unknown CLI: $cli" >&2; exit 2 ;;
 esac
+set_title "$name"
 
-cd "$HOME" 2>/dev/null || cd /
-
-pause() {
-    echo
-    read -rp "$1 Press Enter to close..."
-}
+# "new" from the picker = add an account, then open the CLI with it
+if [ "$account" = new ]; then
+    login=new
+    then_run=--then-run
+fi
 
 # Not installed yet (e.g. skipped during install): offer the latest version
 if ! sudo /usr/local/bin/codedy-install-cli --check "$cli"; then
@@ -47,25 +81,6 @@ if ! sudo /usr/local/bin/codedy-install-cli --check "$cli"; then
         exit 1
     fi
     echo
-fi
-
-# No account given: choose one inside this tab ("pick" comes from terminals built before this)
-[ "$account" = pick ] && account=
-if [ -z "$login" ] && [ -z "$account" ]; then
-    choice="$(mktemp)"
-    if ! /usr/local/bin/codedy-pick "$cli" "$choice"; then
-        rm -f "$choice"
-        exit 0
-    fi
-    account="$(cat "$choice")"
-    rm -f "$choice"
-    clear
-fi
-
-# "new" from the account picker = add an account, then open the CLI with it
-if [ "$account" = new ]; then
-    login=new
-    then_run=--then-run
 fi
 
 as_root() {

@@ -1,6 +1,8 @@
 # Codedy
 
-Codedy opens AI coding CLIs as root in its own terminal, signed in with the account you pick:
+Codedy opens AI coding CLIs as root in its own terminal, signed in with the account you pick.
+Clicking the app icon opens the terminal straight away: the first tab asks which CLI to open
+(or a plain terminal), then which account, and lets you add an account right there.
 
 | CLI | Runs |
 |---|---|
@@ -11,16 +13,17 @@ Codedy opens AI coding CLIs as root in its own terminal, signed in with the acco
 
 ## Accounts
 
-Every CLI can have several accounts. A new tab for a CLI always shows an account picker
-inside the tab first, even with a single account (↑↓ + Enter or 1–9 to choose, `a` adds an
-account, `d` opens the dashboard, `q` closes the tab). The tab then prints which account it
+Every CLI can have several accounts. A new tab always shows an account picker inside the tab
+first, even with a single account (↑↓ + Enter or 1–9 to choose, `a` adds an account, Esc goes
+back to the CLI list, `d` opens the dashboard, `q` closes the tab). The tab then prints which account it
 opened with. The picker and the dashboard show each account's usage:
 
 - **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
 - **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
 - **Antigravity CLI** and **OpenCode** do not report usage limits; they show the account only.
 
-The **Codedy** app (click the icon) is the account dashboard: every CLI, its accounts, their
+The account dashboard (☰ → **Accounts…** in the terminal, `d` in the picker, or right-click the
+icon → **Accounts**) shows every CLI, its accounts, their
 usage and reset times. From there you can open a CLI with an account, **Add account**,
 **Rename…** (a name shown in Codedy only), **Sign In Again…**, and **Remove…** (asks for your
 password through polkit). Usage is refreshed every 3 minutes and when the dashboard or picker opens.

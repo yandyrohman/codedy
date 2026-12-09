@@ -39,6 +39,8 @@ No build step except the terminal; files are copied to system locations by `inst
   (6 hex chars), see `prepare()` in `bin/codedy-account` for the env var / overlay per CLI. Overlays
   are symlinks back to root's files and are refreshed on every launch. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
+- The app icon runs `codedy-terminal --new-window -x codedy-run`: with no CLI, `codedy-pick` first
+  asks for the CLI (or `shell` = plain terminal), then the account, and writes "CLI ACCOUNT".
 - New tab flow: `win.new-cli-tab(s)` opens a tab running `codedy-run <cli>`; without `--account` it
   shows the curses picker `bin/codedy-pick` inside the tab first (always, even with one account),
   then runs `codedy-account exec` (`new` = sign in to a new account, then run). The dashboard's
