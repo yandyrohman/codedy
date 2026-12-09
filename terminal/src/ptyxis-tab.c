@@ -60,6 +60,14 @@ struct _PtyxisTab
   PtyxisIpcProcess        *process;
   char                    *title_prefix;
   char                    *codedy_account;
+  /* Codedy: spinner in the title while the CLI works, ✓ when it finished unseen */
+  gint64                   codedy_last_output;
+  gint64                   codedy_burst_start;
+  gint64                   codedy_last_input;
+  guint                    codedy_spin_source;
+  guint                    codedy_frame;
+  guint                    codedy_cli : 1;
+  guint                    codedy_done : 1;
   PtyxisTabMonitor        *monitor;
   char                    *uuid;
   PtyxisIpcContainer      *container_at_creation;
@@ -1217,6 +1225,8 @@ ptyxis_tab_dispose (GObject *object)
 
   ptyxis_tab_force_quit (self);
 
+  g_clear_handle_id (&self->codedy_spin_source, g_source_remove);
+
   gtk_widget_dispose_template (GTK_WIDGET (self), PTYXIS_TYPE_TAB);
 
   while ((child = gtk_widget_get_first_child (GTK_WIDGET (self))))
@@ -1574,6 +1584,75 @@ ptyxis_tab_class_init (PtyxisTabClass *klass)
 /* Codedy: the CLI codedy-run opened becomes the tab title (titles the CLI
  * sends itself are ignored), the account it uses goes under the title.
  */
+/* Busy = the screen keeps changing for over a second, not because of typing (echo,
+ * menus reacting to keys). It ends after 1.5 s without output. Only for CLI tabs. */
+#define CODEDY_BUSY_AFTER   (1 * G_USEC_PER_SEC)
+#define CODEDY_QUIET        (G_USEC_PER_SEC * 3 / 2)
+#define CODEDY_FRAME_MS     110
+
+static gboolean
+codedy_spin_cb (gpointer data)
+{
+  PtyxisTab *self = data;
+
+  if (g_get_monotonic_time () - self->codedy_last_output > CODEDY_QUIET)
+    {
+      self->codedy_spin_source = 0;
+      /* Finished while another tab was shown: mark it until it is looked at */
+      self->codedy_done = !gtk_widget_get_mapped (GTK_WIDGET (self));
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+      return G_SOURCE_REMOVE;
+    }
+
+  self->codedy_frame++;
+  g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+
+  return G_SOURCE_CONTINUE;
+}
+
+static void
+codedy_contents_changed_cb (PtyxisTab   *self,
+                            VteTerminal *terminal)
+{
+  gint64 now;
+
+  if (!self->codedy_cli)
+    return;
+
+  now = g_get_monotonic_time ();
+  if (now - self->codedy_last_output > CODEDY_QUIET)
+    self->codedy_burst_start = now;
+  self->codedy_last_output = now;
+
+  if (self->codedy_spin_source == 0 &&
+      now - self->codedy_burst_start >= CODEDY_BUSY_AFTER &&
+      now - self->codedy_last_input >= CODEDY_BUSY_AFTER)
+    {
+      self->codedy_done = FALSE;
+      self->codedy_spin_source = g_timeout_add (CODEDY_FRAME_MS, codedy_spin_cb, self);
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+    }
+}
+
+static void
+codedy_commit_cb (PtyxisTab   *self,
+                  const char  *text,
+                  guint        size,
+                  VteTerminal *terminal)
+{
+  self->codedy_last_input = g_get_monotonic_time ();
+}
+
+static void
+codedy_map_cb (PtyxisTab *self)
+{
+  if (self->codedy_done)
+    {
+      self->codedy_done = FALSE;
+      g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TITLE]);
+    }
+}
+
 static void
 codedy_title_changed_cb (PtyxisTab   *self,
                          const char  *name,
@@ -1583,6 +1662,13 @@ codedy_title_changed_cb (PtyxisTab   *self,
 
   if (value != NULL && value[0] != 0)
     {
+      /* The picker ("Codedy") and plain shells ("Terminal") get no spinner */
+      self->codedy_cli = !g_str_equal (value, "Codedy") && !g_str_equal (value, "Terminal");
+      if (!self->codedy_cli)
+        {
+          g_clear_handle_id (&self->codedy_spin_source, g_source_remove);
+          self->codedy_done = FALSE;
+        }
       ptyxis_tab_set_ignore_osc_title (self, TRUE);
       ptyxis_tab_set_title_prefix (self, value);
     }
@@ -1633,6 +1719,17 @@ ptyxis_tab_init (PtyxisTab *self)
                            G_CALLBACK (codedy_account_changed_cb),
                            self,
                            G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->terminal,
+                           "contents-changed",
+                           G_CALLBACK (codedy_contents_changed_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (self->terminal,
+                           "commit",
+                           G_CALLBACK (codedy_commit_cb),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect (self, "map", G_CALLBACK (codedy_map_cb), NULL);
 
   controller = gtk_event_controller_scroll_new (GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
   gtk_event_controller_set_propagation_phase (controller, GTK_PHASE_CAPTURE);
@@ -1749,7 +1846,19 @@ ptyxis_tab_dup_title (PtyxisTab *self)
 
   g_return_val_if_fail (PTYXIS_IS_TAB (self), NULL);
 
-  gstr = g_string_new (self->title_prefix);
+  gstr = g_string_new (NULL);
+
+  /* Codedy: busy / finished mark in front of the title */
+  if (self->codedy_spin_source != 0)
+    {
+      static const char *frames[] = { "⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷" };
+      g_string_append_printf (gstr, "%s ", frames[self->codedy_frame % G_N_ELEMENTS (frames)]);
+    }
+  else if (self->codedy_done)
+    g_string_append (gstr, "✓ ");
+
+  if (self->title_prefix)
+    g_string_append (gstr, self->title_prefix);
 
   if (!self->ignore_osc_title)
     {

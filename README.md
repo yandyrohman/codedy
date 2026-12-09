@@ -65,6 +65,8 @@ Set `CODEDY_MAXIMIZE=0` to open normal-sized windows instead.
   containers. ☰ → **Accounts…** opens the dashboard.
 - **Account under the tab title.** Tabs running a CLI show the account's email in a second,
   smaller line.
+- **Working spinner.** While a CLI is working, its tab title shows a spinning ⣾ in front; a tab
+  that finished while you looked at another one shows ✓ until you open it.
 - **Per-tab theme.** ☰ → **Tab Theme…** (or the palette in Preferences) and the
   System/Light/Dark switch above the ☰ menu change only the active tab. Each tab keeps its theme
   (also when moved to another window); the window frame follows the active tab. **Use Default**

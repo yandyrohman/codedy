@@ -95,6 +95,10 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
   of the window Preferences is transient for.
 - Tab title: double-click → `win.set-title` (`ptyxis-title-dialog`).
+- Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title other than
+  "Codedy"/"Terminal") get a braille spinner before the title while the screen keeps changing for
+  over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished
+  while hidden shows "✓ " until it is mapped again.
 - `restore-session` defaults to false (every launch is a clean window).
 - Themes: only the built-in palettes in `terminal/src/palettes/` (listed in `ptyxis.gresource.xml`),
   all dark and `Primary=true`, ordered by their `Order=` key. Default `ubuntu`. New themes need a
