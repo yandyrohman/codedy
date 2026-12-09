@@ -170,10 +170,24 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
       g_string_append_printf (string,
                               "window.%s:backdrop .window-contents revealer > windowhandle { color: mix(%s,%s,.025); background-color: mix(%s,%s,.99); }\n",
                               self->css_class, fg, bg, fg, bg);
-      /* Codedy: the row of tabs sits between the header and the terminal, in a shade between both */
+      /* Codedy: the active tab has the terminal's own colour and runs into it (no gap, no line,
+       * rounded top only); the other tabs sit flat on the header colour */
       g_string_append_printf (string,
-                              "window.%s .window-contents tabbar .box { background-color: mix(%s,%s,.5); }\n",
-                              self->css_class, titlebar_bg, bg);
+                              "window.%s .window-contents tabbar .box { background-color: %s; padding-bottom: 0; box-shadow: none; border: none; }\n"
+                              "window.%s .window-contents tabbar tabbox { padding-bottom: 0; }\n"
+                              "window.%s .window-contents tabbar tabbox > tabboxchild { border-radius: 10px 10px 0 0; }\n"
+                              "window.%s .window-contents tabbar tab { border-radius: 10px 10px 0 0; }\n"
+                              "window.%s .window-contents tabbar tab:selected,"
+                              " window.%s .window-contents tabbar tabbox.single-tab tab { background-color: alpha(%s, %s); }\n"
+                              "window.%s .window-contents tabbar tab:hover:not(:selected) { background-color: alpha(%s, .06); }\n"
+                              "window.%s .window-contents .top-bar, window.%s .window-contents .top-bar windowhandle { box-shadow: none; }\n",
+                              self->css_class, titlebar_bg,
+                              self->css_class,
+                              self->css_class,
+                              self->css_class,
+                              self->css_class, self->css_class, bg, window_alpha_str,
+                              self->css_class, fg,
+                              self->css_class, self->css_class);
 
       if (visual_process_leader)
         {
