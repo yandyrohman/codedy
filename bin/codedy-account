@@ -257,7 +257,64 @@ def cmd_exec(cli, account, args):
     elif cli == 'codex':
         args = ['--approve-for-me'] + args                 # auto-review instead of asking each time
     path = binary(cli)
+    watch_account(cli, account)
     os.execve(path, [path] + args, env)
+
+
+def account_shown(cli, account):
+    """What the tab shows under its title: the name given in Codedy, else the email."""
+    try:
+        info = INFO[cli](cli, account)[0] or {}
+    except Exception:  # noqa: BLE001
+        return ''
+    if not info.get('signed_in'):
+        return ''
+    user = os.environ.get('CODEDY_USER') or 'yandi'
+    prefs = load_json(f'/home/{user}/.config/codedy/accounts.json') or {}
+    label = (prefs.get('labels') or {}).get(f'{cli}/{account}')
+    return re.sub(r'[;\\\x00-\x1f]', '', label or info.get('email') or info.get('name') or '')
+
+
+def show_account(value):
+    try:
+        os.write(1, f'\033]666;vte.ext.codedy.account={value}\033\\'.encode())
+    except OSError:
+        pass
+
+
+def watch_account(cli, account):
+    """Keep the account under the tab title right while the CLI runs: it may sign in only now
+    (an account that was not signed in) or switch accounts (/login). A detached process
+    checks every 3 seconds and ends with the CLI."""
+    if not os.isatty(1):
+        return
+    cli_pid = os.getpid()
+    shown = account_shown(cli, account)
+    show_account(shown)
+    child = os.fork()
+    if child:
+        os.waitpid(child, 0)
+        return
+    # Child: fork again so the watcher is not the CLI's child (no zombie), then detach
+    if os.fork():
+        os._exit(0)
+    try:
+        os.setsid()
+        devnull = os.open(os.devnull, os.O_RDWR)
+        os.dup2(devnull, 0)
+        os.dup2(devnull, 2)
+        while True:
+            time.sleep(3)
+            try:
+                os.kill(cli_pid, 0)
+            except OSError:
+                break
+            now = account_shown(cli, account)
+            if now != shown:
+                shown = now
+                show_account(now)
+    finally:
+        os._exit(0)
 
 
 # ---- sign in / sign out ----
@@ -401,15 +458,7 @@ def cmd_login(cli, account, then_run):
         print(f'Note: this is now the same {name} account as {twin_name}.')
     refresh_status()
     if then_run:
-        # Show the new account under the tab title in the Codedy terminal (OSC 666 termprop)
-        try:
-            email = (INFO[cli](cli, account)[0] or {}).get('email') or ''
-        except Exception:  # noqa: BLE001
-            email = ''
-        email = re.sub(r'[;\\\x00-\x1f]', '', email)
-        sys.stdout.write(f'\033]666;vte.ext.codedy.account={email}\033\\')
-        sys.stdout.flush()
-        cmd_exec(cli, account, [])
+        cmd_exec(cli, account, [])   # shows the account under the tab title
     print('Done. The account is ready in Codedy.')
     return 0
 

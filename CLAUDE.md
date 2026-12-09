@@ -50,6 +50,9 @@ No build step except the terminal; files are copied to system locations by `inst
   termprops `vte.ext.codedy.title` / `vte.ext.codedy.account` (installed in `main.c`, handled in
   `ptyxis-tab.c`, property `codedy-account`). `ptyxis-window.c` (`codedy_tab_label_apply`) turns the
   AdwTabBar label into two lines with the account small and dim; `style.css` makes tabs 40px tall.
+  `codedy-account exec` sends the account (label or email, empty when not signed in) and leaves a
+  detached watcher that re-sends it every 3 s when it changes (sign-in inside the CLI, `/login`)
+  and exits with the CLI.
   Visual tests of the tab bar: Xvfb + `GDK_BACKEND=x11` + `ffmpeg -f x11grab` (Broadway screenshots
   of the tab bar were stale). Test the picker with `codedy-pick <cli> --list`, or
   with finite keys through `script` (keypad mode: Down = `ESC O B`); never with `/dev/zero`.

@@ -127,7 +127,7 @@ if [ -n "$login" ]; then
 fi
 
 label="$(/usr/local/bin/codedy-pick "$cli" --describe "$account" 2>/dev/null)"
-set_account "$(/usr/local/bin/codedy-pick "$cli" --name "$account" 2>/dev/null)"
+set_account ""   # codedy-account shows the account once it knows it (and when it changes)
 echo "▶ Opening $name as ${label:-$account}"
 as_root exec "$cli" "$account" -- "$@"
 status=$?
