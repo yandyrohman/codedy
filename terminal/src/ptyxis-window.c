@@ -664,20 +664,25 @@ codedy_find_scrolled (GtkWidget *widget)
   return NULL;
 }
 
-static gboolean
-codedy_tab_width_tick (GtkWidget     *widget,
-                       GdkFrameClock *clock,
-                       gpointer       user_data)
+/* Runs after GTK's own layout in every frame, so it sees this frame's tab widths; resizing the
+ * spacer makes GDK run the layout phase again within the same frame, so nothing lags a frame
+ * behind libadwaita's animations (that was a visible wobble) */
+static void
+codedy_tab_width_layout_cb (PtyxisWindow  *self,
+                            GdkFrameClock *clock)
 {
-  PtyxisWindow *self = user_data;
+  GtkWidget *widget = GTK_WIDGET (self->tab_bar);
   GtkWidget *scrolled, *box;
-  int total = 0, widest = 0, spacer, target, next;
+  int total = 0, widest = 0, spacer, target, next, sw, room;
 
-  if (self->codedy_tab_spacer == NULL ||
+  if (self->disposed || widget == NULL || self->codedy_tab_spacer == NULL ||
       !gtk_widget_get_mapped (widget) ||
       !(scrolled = codedy_find_scrolled (widget)) ||
       !(box = codedy_find_css (scrolled, "tabbox")))
-    return G_SOURCE_CONTINUE;
+    return;
+
+  if (!gtk_widget_has_css_class (box, "codedy-tabs"))
+    gtk_widget_add_css_class (box, "codedy-tabs");
 
   for (GtkWidget *child = gtk_widget_get_first_child (box);
        child != NULL;
@@ -694,17 +699,20 @@ codedy_tab_width_tick (GtkWidget     *widget,
     }
 
   if (widest <= 0)
-    return G_SOURCE_CONTINUE;
+    return;
 
-  target = (int) ((double) total * CODEDY_TAB_WIDTH / widest + .5);
+  /* Everything from one allocation: the room the tabs and the spacer share, and the tabs'
+   * width plus their fixed overhead (padding, spacing) */
+  sw = gtk_widget_get_width (scrolled);
+  room = sw + gtk_widget_get_width (self->codedy_tab_spacer);
+  target = MAX (0, sw - total) + (int) ((double) total * CODEDY_TAB_WIDTH / widest + .5);
+  next = CLAMP (room - target, 0, room);
   gtk_widget_get_size_request (self->codedy_tab_spacer, &spacer, NULL);
   spacer = MAX (spacer, 0);
-  next = MAX (0, spacer + total - target);
 
-  if (ABS (next - spacer) > 1)
+  /* ±2: rounding in libadwaita's layout would otherwise make it flip-flop */
+  if (ABS (next - spacer) > 2)
     gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
-
-  return G_SOURCE_CONTINUE;
 }
 
 static void
@@ -1577,6 +1585,12 @@ ptyxis_window_realize (GtkWidget *widget)
   GTK_WIDGET_CLASS (ptyxis_window_parent_class)->realize (widget);
 
   toplevel = GDK_TOPLEVEL (gtk_native_get_surface (GTK_NATIVE (self)));
+
+  g_signal_connect_object (gtk_widget_get_frame_clock (widget),
+                           "layout",
+                           G_CALLBACK (codedy_tab_width_layout_cb),
+                           self,
+                           G_CONNECT_SWAPPED | G_CONNECT_AFTER);
 
   g_signal_connect_object (toplevel,
                            "notify::state",
@@ -2930,8 +2944,6 @@ ptyxis_window_init (PtyxisWindow *self)
                              self, "title",
                              G_BINDING_SYNC_CREATE,
                              bind_title_cb, NULL, NULL, NULL);
-
-  gtk_widget_add_tick_callback (GTK_WIDGET (self->tab_bar), codedy_tab_width_tick, self, NULL);
 
   click = GTK_GESTURE_CLICK (gtk_gesture_click_new ());
   gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (click), 2);

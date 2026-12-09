@@ -193,10 +193,11 @@ tabbar tab {
 tabbar tabbox > separator { opacity: 0; }
 
 /* The square "+" at the end of the tab bar */
-tabbar .end-action { padding: 6px 8px; }
+/* "+": a square as tall as the hover pill (tab 50px high, pill 6px short of its bottom) */
+tabbar .end-action { padding: 6px 8px 6px 2px; }
 button.codedy-new-tab {
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 10px;
 }

@@ -93,10 +93,13 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   `codedy-run`, i.e. the picker). The gear at the header's left (`new_terminal_button`) is
   `win.manage-accounts`: a tab running `codedy-run --manage` (picker starts on Manage accounts);
   the profiles/containers menu next to it is always hidden. Tabs are 260px (`CODEDY_TAB_WIDTH`):
-  they expand, and `codedy_tab_width_tick` sizes `codedy_tab_spacer` (after "+", in the tab bar's
-  end-action box) to take the rest. It measures the normal tabs' `tabboxchild`ren each frame (widest =
-  a fully open tab, so it follows open/close animations without the other tabs wobbling); the
-  pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
+  they expand, and `codedy_tab_width_layout_cb` sizes `codedy_tab_spacer` (after "+", in the tab
+  bar's end-action box) to take the rest. It runs on the frame clock's "layout" signal after GTK's
+  own layout (connected in realize), measures the normal tabs' `tabboxchild`ren (widest = a fully
+  open tab, so it follows open/close animations) and uses only values from that one allocation
+  (scrolled + spacer width = room); resizing the spacer makes GDK repeat layout in the same frame,
+  so nothing lags a frame (a tick callback did, and tabs wobbled). Tolerance ±2px or it flip-flops.
+  The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch
@@ -111,14 +114,15 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   tab (also a single tab) and the hover pill are painted from non-overlapping gradient layers only
   (GTK clips all background layers alike; drawn corners are smoother than inset shadows): body with
   rounded top running into the terminal plus concave 12×18px "feet" in the side borders (ending
-  2px up, level with the terminal-coloured band, so no corner; tabbox side padding 12px so the
-  first tab's foot is not clipped) (tabs have
+  2px up, level with the terminal-coloured band, so no corner; the normal tabbox, marked
+  `codedy-tabs` from C, has 16px/12px side padding so the first tab's foot is not clipped; the
+  empty pinned tabbox has none, or it pushes the tabs right) (tabs have
   `margin: 0 -12px` so neighbours overlap the feet; tabboxchild overflow is set visible in C or it
   clips them); hover pill level with the active tab's body
   (same width and top, 6px short of the bottom, 10px corners; tab padding-bottom is 6px more than
   the top so titles sit mid-pill). `tabboxchild` radius 0, tab transitions off (they left ghosts).
   Tabs and their buttons have `has-tooltip` forced off (`codedy_tab_silence_tooltips`, AdwTab
-  re-enables it on title changes); the "+" is a square `button.codedy-new-tab`.
+  re-enables it on title changes); the "+" is a 44px square `button.codedy-new-tab`, as tall as the hover pill.
   The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the
   title is the account for CLIs and the folder (tab subtitle) for plain "Terminal" tabs
   (`ptyxis_tab_dup_codedy_detail`).

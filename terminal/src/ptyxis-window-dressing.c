@@ -187,10 +187,12 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
         g_string_append_printf (string,
                                 "window.%s .window-contents tabbar .box { background-color: %s; padding-bottom: 0; border: none;"
                                 " box-shadow: inset 0 -2px %s; }\n"
-                                "window.%s .window-contents tabbar tabbox { padding-bottom: 0; padding-left: 12px; padding-right: 12px; }\n"
+                                "window.%s .window-contents tabbar tabbox { padding-bottom: 0; padding-left: 0; padding-right: 0; }\n"
+                                "window.%s .window-contents tabbar tabbox.codedy-tabs { padding-left: 16px; padding-right: 12px; }\n"
                                 "window.%s .window-contents tabbar tabbox > tabboxchild { border-radius: 0; }\n"
                                 "window.%s .window-contents tabbar tab { transition: none; }\n",
                                 self->css_class, titlebar_bg, c,
+                                self->css_class,
                                 self->css_class,
                                 self->css_class,
                                 self->css_class);
