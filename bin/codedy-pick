@@ -208,6 +208,11 @@ class Picker:
         for pair, color in ((1, curses.COLOR_GREEN), (2, curses.COLOR_YELLOW), (3, curses.COLOR_RED),
                             (4, curses.COLOR_CYAN)):
             curses.init_pair(pair, color, -1)
+        # The empty part of a bar: dark grey where the terminal has it
+        self.track = curses.A_DIM
+        if curses.COLORS > 8:
+            curses.init_pair(5, 8, -1)
+            self.track = curses.color_pair(5)
         screen.keypad(True)
         screen.timeout(1000)
 
@@ -316,8 +321,8 @@ class Picker:
         filled = round(min(percent, 100) / 100 * size)
         color = curses.color_pair(1 if percent < 75 else 2 if percent < 90 else 3)
         x = INDENT + label_width + 2
-        return [(INDENT, label, curses.A_DIM), (x, '━' * filled, color | curses.A_BOLD),
-                (x + filled, '━' * (size - filled), curses.A_DIM),
+        return [(INDENT, label, curses.A_DIM), (x, '▅' * filled, color),
+                (x + filled, '▅' * (size - filled), self.track),
                 (x + size + 1, f'{percent:4.0f}%', 0), (x + size + 8, text, curses.A_DIM)]
 
     def blocks(self):
