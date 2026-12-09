@@ -42,8 +42,8 @@ whose reset time has passed counts as 0%.
 CLIs open in Codedy's own terminal: Ptyxis 50.1 (folder `terminal/`) built with its own app
 id and settings (`io.github.yandyrohman.Codedy`). The system Ptyxis is left untouched.
 
-Windows opened by Codedy start **fullscreen** (F11 leaves it; move the pointer to the top
-edge to reach the tabs). Set `CODEDY_FULLSCREEN=0` to open normal windows instead.
+Windows opened by Codedy start **maximized**, with the toolbar and tabs visible.
+Set `CODEDY_MAXIMIZE=0` to open normal-sized windows instead.
 
 - **New tab = choose a CLI, then an account.** The **+** button (or `Ctrl+Shift+T`, or ☰ →
   **New Tab…**) lists Claude Code, Antigravity CLI, Codex CLI, OpenCode and **Plain Terminal**

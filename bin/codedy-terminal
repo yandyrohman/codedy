@@ -4,11 +4,11 @@
 # its own theme and title. Falls back to the system Ptyxis when it is not built yet.
 PREFIX=/usr/local/lib/codedy/terminal
 
-# New windows open fullscreen (F11 leaves fullscreen); CODEDY_FULLSCREEN=0 turns this off
-if [ "${CODEDY_FULLSCREEN:-1}" = 1 ]; then
+# New windows open maximized (toolbar and tabs stay visible); CODEDY_MAXIMIZE=0 turns this off
+if [ "${CODEDY_MAXIMIZE:-1}" = 1 ]; then
     for arg in "$@"; do
         if [ "$arg" = --new-window ]; then
-            set -- --fullscreen "$@"
+            set -- --maximize "$@"
             break
         fi
     done
