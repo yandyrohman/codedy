@@ -63,6 +63,7 @@ struct _PtyxisWindow
   GtkMenuButton         *primary_menu_button;
   AdwTabBar             *tab_bar;
   GtkWidget             *codedy_tab_spacer;
+  gint64                 codedy_tab_spacer_frame;
   GMenu                 *tab_menu;
   AdwTabOverview        *tab_overview;
   AdwTabView            *tab_view;
@@ -553,6 +554,8 @@ codedy_tab_silence_tooltips (GtkWidget *tab)
    * feet are drawn, outside the tabboxchild: let them show */
   if ((parent = gtk_widget_get_parent (tab)))
     gtk_widget_set_overflow (parent, GTK_OVERFLOW_VISIBLE);
+  /* ...but clip at the tab itself (feet included), or a closing tab's title spills out */
+  gtk_widget_set_overflow (tab, GTK_OVERFLOW_HIDDEN);
 
   g_object_set_data (G_OBJECT (tab), "codedy-no-tooltip", GINT_TO_POINTER (1));
   g_signal_connect (tab, "notify::has-tooltip", G_CALLBACK (codedy_no_tooltip_cb), NULL);
@@ -675,6 +678,11 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
   GtkWidget *scrolled, *box;
   int total = 0, widest = 0, spacer, target, next, sw, room;
 
+  /* At most one correction per frame: the layout GDK repeats for it is final, so the spacer
+   * and libadwaita's rounding can't chase each other (that froze the window for a frame) */
+  if (gdk_frame_clock_get_frame_counter (clock) == self->codedy_tab_spacer_frame)
+    return;
+
   if (self->disposed || widget == NULL || self->codedy_tab_spacer == NULL ||
       !gtk_widget_get_mapped (widget) ||
       !(scrolled = codedy_find_scrolled (widget)) ||
@@ -712,7 +720,10 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
 
   /* ±2: rounding in libadwaita's layout would otherwise make it flip-flop */
   if (ABS (next - spacer) > 2)
-    gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
+    {
+      self->codedy_tab_spacer_frame = gdk_frame_clock_get_frame_counter (clock);
+      gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
+    }
 }
 
 static void

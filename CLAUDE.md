@@ -98,7 +98,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   own layout (connected in realize), measures the normal tabs' `tabboxchild`ren (widest = a fully
   open tab, so it follows open/close animations) and uses only values from that one allocation
   (scrolled + spacer width = room); resizing the spacer makes GDK repeat layout in the same frame,
-  so nothing lags a frame (a tick callback did, and tabs wobbled). Tolerance ±2px or it flip-flops.
+  so nothing lags a frame (a tick callback did, and tabs wobbled). Tolerance ±2px and at most one
+  correction per frame (`codedy_tab_spacer_frame`): otherwise GDK gives up after 4 layouts and skips
+  painting the window (looked frozen).
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
@@ -118,7 +120,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   `codedy-tabs` from C, has 16px/12px side padding so the first tab's foot is not clipped; the
   empty pinned tabbox has none, or it pushes the tabs right) (tabs have
   `margin: 0 -12px` so neighbours overlap the feet; tabboxchild overflow is set visible in C or it
-  clips them); hover pill level with the active tab's body
+  clips them, the AdwTab's own overflow hidden so a closing tab's title doesn't spill out); hover pill level with the active tab's body
   (same width and top, 6px short of the bottom, 10px corners; tab padding-bottom is 6px more than
   the top so titles sit mid-pill). `tabboxchild` radius 0, tab transitions off (they left ghosts).
   Tabs and their buttons have `has-tooltip` forced off (`codedy_tab_silence_tooltips`, AdwTab
