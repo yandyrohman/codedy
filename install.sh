@@ -1,18 +1,18 @@
 #!/bin/bash
-# Pasang Teman Ngoding dari source ini (sekaligus mengganti Claude Buddy versi lama).
-# Jalankan sebagai user desktop biasa:   ./install.sh
-# atau sebagai root untuk user tertentu: sudo TARGET_USER=yandi ./install.sh
-# Bagian sistem (/usr/local, systemd, polkit) dipasang lewat sudo.
+# Install Codedy from this source tree (and clean up Teman Ngoding / Claude Buddy installs).
+# Run as the desktop user:        ./install.sh
+# or as root for a given user:   sudo TARGET_USER=yandi ./install.sh
+# System parts (/usr/local, systemd, polkit) are installed through sudo.
 set -euo pipefail
 
 cd "$(dirname "$0")"
-UUID="teman-ngoding@yandi"
-OLD_UUID="claude-buddy@yandi"
+APP_ID=io.github.yandyrohman.Codedy
+OLD_APP_ID=io.github.yandyrohman.TemanNgoding.Terminal
 
 if [ "$(id -u)" -eq 0 ]; then
     TARGET_USER="${TARGET_USER:-${SUDO_USER:-}}"
     if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = root ]; then
-        echo "Sebagai root, tentukan user desktop: TARGET_USER=nama ./install.sh" >&2
+        echo "As root, name the desktop user: TARGET_USER=name ./install.sh" >&2
         exit 1
     fi
     SUDO=""
@@ -30,44 +30,7 @@ else
     as_user() { "$@"; }
 fi
 
-echo "==> Bersihkan Claude Buddy lama (kalau ada)"
-as_user gnome-extensions disable "$OLD_UUID" 2>/dev/null || true
-as_user rm -rf "$TARGET_HOME/.local/share/gnome-shell/extensions/$OLD_UUID" \
-    "$TARGET_HOME/.local/share/applications/io.claude.buddy.desktop" \
-    "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps/claude-buddy.svg"
-if [ -e /etc/systemd/system/claude-buddy-status.timer ]; then
-    $SUDO systemctl disable --now claude-buddy-status.timer 2>/dev/null || true
-fi
-$SUDO rm -rf /usr/local/bin/claude-buddy-launch /usr/local/bin/claude-buddy-status \
-    /usr/local/bin/claude-buddy-switch /usr/local/bin/claude-sudo \
-    /usr/local/lib/claude-buddy /run/claude-buddy \
-    /etc/systemd/system/claude-buddy-status.service /etc/systemd/system/claude-buddy-status.timer \
-    /etc/polkit-1/rules.d/49-claude-buddy-status.rules
-# Posisi maskot lama dibawa ke file baru
-if [ -e "$TARGET_HOME/.config/claude-buddy.json" ] && [ ! -e "$TARGET_HOME/.config/teman-ngoding.json" ]; then
-    as_user cp "$TARGET_HOME/.config/claude-buddy.json" "$TARGET_HOME/.config/teman-ngoding.json"
-fi
-
-echo "==> File user"
-EXT_DIR="$TARGET_HOME/.local/share/gnome-shell/extensions/$UUID"
-as_user mkdir -p "$EXT_DIR" "$TARGET_HOME/.local/share/applications" \
-    "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps"
-as_user cp extension/"$UUID"/* "$EXT_DIR/"
-# Satu file desktop dinamai sesuai app-id terminal, supaya jendela CLI dan ikon
-# yang di-pin di dock dianggap aplikasi yang sama (dulu: teman-ngoding.desktop).
-DESKTOP_ID=io.github.yandyrohman.TemanNgoding.Terminal.desktop
-as_user cp "desktop/$DESKTOP_ID" "$TARGET_HOME/.local/share/applications/"
-as_user rm -f "$TARGET_HOME/.local/share/applications/teman-ngoding.desktop"
-as_user update-desktop-database -q "$TARGET_HOME/.local/share/applications" 2>/dev/null || true
-# Pin lama di dock ikut dipindah ke nama baru
-favs="$(as_user gsettings get org.gnome.shell favorite-apps 2>/dev/null || true)"
-if [[ "$favs" == *"'teman-ngoding.desktop'"* ]]; then
-    as_user gsettings set org.gnome.shell favorite-apps "${favs//\'teman-ngoding.desktop\'/\'$DESKTOP_ID\'}"
-fi
-as_user cp icons/teman-ngoding.svg "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps/"
-as_user gtk-update-icon-cache -q -t "$TARGET_HOME/.local/share/icons/hicolor" 2>/dev/null || true
-
-# Pasang isi stdin ke tujuan (tanpa /dev/stdin, yang tidak selalu bisa dibaca `install`)
+# Install stdin to a destination (without /dev/stdin, which `install` cannot always read)
 install_stdin() {
     local tmp
     tmp="$(mktemp)"
@@ -76,87 +39,116 @@ install_stdin() {
     rm -f "$tmp"
 }
 
-echo "==> File sistem (${SUDO:-root})"
-$SUDO install -m 755 bin/teman-ngoding-launch bin/teman-ngoding-switch bin/teman-ngoding-run \
-    bin/teman-ngoding-terminal bin/teman-ngoding-install-cli /usr/local/bin/
-# Script status & polkit menyebut nama user; sesuaikan dengan user yang memasang
-sed "s|('yandi', '/home/yandi')|('$TARGET_USER', '$TARGET_HOME')|" bin/teman-ngoding-status \
-    | install_stdin 755 /usr/local/bin/teman-ngoding-status
-$SUDO install -d -m 755 /usr/local/lib/teman-ngoding/bin
-sed "s|:-yandi}|:-$TARGET_USER}|" lib/open-in-user-chrome \
-    | install_stdin 755 /usr/local/lib/teman-ngoding/open-in-user-chrome
-sed "s|:-yandi}|:-$TARGET_USER}|" lib/link-user-chrome \
-    | install_stdin 755 /usr/local/lib/teman-ngoding/link-user-chrome
-for name in sensible-browser www-browser x-www-browser xdg-open google-chrome google-chrome-stable; do
-    $SUDO ln -sf ../open-in-user-chrome "/usr/local/lib/teman-ngoding/bin/$name"
+echo "==> Remove Teman Ngoding / Claude Buddy (if present)"
+for uuid in teman-ngoding@yandi claude-buddy@yandi; do
+    as_user gnome-extensions disable "$uuid" 2>/dev/null || true
+    as_user rm -rf "$TARGET_HOME/.local/share/gnome-shell/extensions/$uuid"
 done
-$SUDO install -m 644 systemd/teman-ngoding-status.service systemd/teman-ngoding-status.timer /etc/systemd/system/
-sed "s|subject.user == \"yandi\"|subject.user == \"$TARGET_USER\"|" polkit/49-teman-ngoding-status.rules \
-    | install_stdin 644 /etc/polkit-1/rules.d/49-teman-ngoding-status.rules
+as_user rm -rf "$TARGET_HOME/.local/share/applications/$OLD_APP_ID.desktop" \
+    "$TARGET_HOME/.local/share/applications/teman-ngoding.desktop" \
+    "$TARGET_HOME/.local/share/applications/io.claude.buddy.desktop" \
+    "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps/teman-ngoding.svg" \
+    "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps/claude-buddy.svg" \
+    "$TARGET_HOME/.config/teman-ngoding.json" "$TARGET_HOME/.config/claude-buddy.json" \
+    "$TARGET_HOME/.cache/teman-ngoding-was-off"
+for timer in teman-ngoding-status.timer claude-buddy-status.timer; do
+    if [ -e "/etc/systemd/system/$timer" ]; then
+        $SUDO systemctl disable --now "$timer" 2>/dev/null || true
+    fi
+done
+$SUDO rm -rf /usr/local/bin/teman-ngoding-{launch,status,switch,run,terminal,install-cli} \
+    /usr/local/bin/claude-buddy-{launch,status,switch} /usr/local/bin/claude-sudo \
+    /usr/local/lib/claude-buddy /run/teman-ngoding /run/claude-buddy \
+    /etc/systemd/system/teman-ngoding-status.{service,timer} \
+    /etc/systemd/system/claude-buddy-status.{service,timer} \
+    /etc/polkit-1/rules.d/49-teman-ngoding-status.rules /etc/polkit-1/rules.d/49-claude-buddy-status.rules
+
+echo "==> User files"
+APPS="$TARGET_HOME/.local/share/applications"
+as_user mkdir -p "$APPS" "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps"
+# The main desktop file is named after the terminal's app id, so CLI windows and the
+# icon pinned in the dock count as the same app.
+as_user cp "desktop/$APP_ID.desktop" "desktop/$APP_ID.Accounts.desktop" "$APPS/"
+as_user update-desktop-database -q "$APPS" 2>/dev/null || true
+favs="$(as_user gsettings get org.gnome.shell favorite-apps 2>/dev/null || true)"
+if [[ "$favs" == *"'$OLD_APP_ID.desktop'"* ]]; then
+    as_user gsettings set org.gnome.shell favorite-apps "${favs//\'$OLD_APP_ID.desktop\'/\'$APP_ID.desktop\'}"
+fi
+as_user cp icons/codedy.svg "$TARGET_HOME/.local/share/icons/hicolor/scalable/apps/"
+as_user gtk-update-icon-cache -q -t "$TARGET_HOME/.local/share/icons/hicolor" 2>/dev/null || true
+# Terminal settings (font, palette, shortcuts) move to the new settings path once
+old_settings="$(as_user dconf dump /io/github/yandyrohman/TemanNgoding/Terminal/ 2>/dev/null || true)"
+new_settings="$(as_user dconf dump /io/github/yandyrohman/Codedy/ 2>/dev/null || true)"
+if [ -n "$old_settings" ] && [ -z "$new_settings" ]; then
+    printf '%s\n' "$old_settings" | as_user dconf load /io/github/yandyrohman/Codedy/ || true
+fi
+
+echo "==> System files (${SUDO:-root})"
+$SUDO install -m 755 bin/codedy-run bin/codedy-terminal bin/codedy-install-cli \
+    bin/codedy-account bin/codedy-accounts /usr/local/bin/
+$SUDO install -d -m 755 /usr/local/lib/codedy/bin
+# These scripts name the desktop user; use the one installing
+sed "s|:-yandi}|:-$TARGET_USER}|" lib/open-in-user-chrome \
+    | install_stdin 755 /usr/local/lib/codedy/open-in-user-chrome
+sed "s|:-yandi}|:-$TARGET_USER}|" lib/link-user-chrome \
+    | install_stdin 755 /usr/local/lib/codedy/link-user-chrome
+for name in sensible-browser www-browser x-www-browser xdg-open google-chrome google-chrome-stable; do
+    $SUDO ln -sf ../open-in-user-chrome "/usr/local/lib/codedy/bin/$name"
+done
+$SUDO install -m 644 systemd/codedy-status.service systemd/codedy-status.timer /etc/systemd/system/
+sed "s|subject.user == \"yandi\"|subject.user == \"$TARGET_USER\"|" polkit/49-codedy-status.rules \
+    | install_stdin 644 /etc/polkit-1/rules.d/49-codedy-status.rules
 
 $SUDO systemctl daemon-reload
-$SUDO systemctl enable --now teman-ngoding-status.timer
-$SUDO systemctl start teman-ngoding-status.service || true
+$SUDO systemctl enable --now codedy-status.timer
+$SUDO systemctl start codedy-status.service || true
 
-echo "==> CLI AI untuk root (versi terbaru)"
-# Claude Code, Antigravity CLI, Codex CLI, OpenCode, DeepSeek Harness. Yang sudah ada dilewati;
-# UPDATE_CLIS=1 ./install.sh menaikkan semuanya ke versi terbaru, SKIP_CLIS=1 melewati langkah ini.
+echo "==> AI CLIs for root (latest versions)"
+# Claude Code, Antigravity CLI, Codex CLI, OpenCode. Installed ones are skipped;
+# UPDATE_CLIS=1 ./install.sh updates them all, SKIP_CLIS=1 skips this step.
 if [ "${SKIP_CLIS:-0}" = 1 ]; then
-    echo "   Dilewati (SKIP_CLIS=1)."
+    echo "   Skipped (SKIP_CLIS=1)."
 else
     cli_args=()
     [ "${UPDATE_CLIS:-0}" = 1 ] && cli_args+=(--update)
-    $SUDO /usr/local/bin/teman-ngoding-install-cli "${cli_args[@]}" \
-        || echo "   Sebagian CLI belum terpasang; akan ditawarkan lagi saat dibuka." >&2
+    $SUDO /usr/local/bin/codedy-install-cli "${cli_args[@]}" \
+        || echo "   Some CLIs are not installed yet; Codedy offers them again when opened." >&2
 fi
 
-echo "==> Terminal Teman Ngoding (Ptyxis, tema & judul per tab, pilih CLI di tab baru)"
-# Dibangun dari terminal/ dan dipasang terpisah dari Ptyxis bawaan (app-id & setting sendiri).
-# Dilewati kalau source-nya belum berubah sejak build terakhir.
-TERM_PREFIX=/usr/local/lib/teman-ngoding/terminal
-TERM_APP_ID=io.github.yandyrohman.TemanNgoding.Terminal
+echo "==> Codedy terminal (Ptyxis with a CLI + account picker, per-tab theme and title)"
+# Built from terminal/ and installed apart from the system Ptyxis (own app id and settings).
+# Skipped when the source has not changed since the last build.
+TERM_PREFIX=/usr/local/lib/codedy/terminal
 TERM_HASH="$(find terminal -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 if [ -x "$TERM_PREFIX/bin/ptyxis" ] && [ "$(cat "$TERM_PREFIX/.source-hash" 2>/dev/null)" = "$TERM_HASH" ]; then
-    echo "   Sudah terbaru, dilewati."
+    echo "   Up to date, skipped."
 else
     TERM_PKGS=(meson ninja-build gcc pkg-config gettext desktop-file-utils appstream
                libgtk-4-dev libadwaita-1-dev libjson-glib-dev libvte-2.91-gtk4-dev libportal-gtk4-dev)
     if ! { command -v meson && command -v ninja && pkg-config --exists gtk4 libadwaita-1 json-glib-1.0 vte-2.91-gtk4; } >/dev/null 2>&1; then
         if command -v apt-get >/dev/null; then
-            echo "   Pasang kebutuhan build: ${TERM_PKGS[*]}"
+            echo "   Installing build dependencies: ${TERM_PKGS[*]}"
             $SUDO apt-get install -y "${TERM_PKGS[@]}" || true
         else
-            echo "   Butuh meson, ninja, dan header GTK4/libadwaita/VTE-GTK4/json-glib untuk membangun terminal." >&2
+            echo "   Building the terminal needs meson, ninja and GTK4/libadwaita/VTE-GTK4/json-glib headers." >&2
         fi
     fi
     TERM_BUILD="$(mktemp -d)"
     if meson setup "$TERM_BUILD" terminal --prefix="$TERM_PREFIX" --buildtype=release \
-            -Dapp-id="$TERM_APP_ID" -Dgschema-id="$TERM_APP_ID" \
-            -Dgschema-path=/io/github/yandyrohman/TemanNgoding/Terminal/ >/dev/null \
-        && ninja -C "$TERM_BUILD" >/dev/null \
+            -Dapp-id="$APP_ID" -Dgschema-id="$APP_ID" \
+            -Dgschema-path=/io/github/yandyrohman/Codedy/ >/dev/null \
+        && nice ninja -C "$TERM_BUILD" -j4 >/dev/null \
         && $SUDO meson install -C "$TERM_BUILD" --no-rebuild --quiet >/dev/null; then
         echo "$TERM_HASH" | install_stdin 644 "$TERM_PREFIX/.source-hash"
-        echo "   Terpasang di $TERM_PREFIX"
+        echo "   Installed to $TERM_PREFIX"
     else
-        echo "   Gagal membangun terminal; Teman Ngoding memakai Ptyxis bawaan dulu." >&2
+        echo "   Could not build the terminal; Codedy uses the system Ptyxis for now." >&2
     fi
     rm -rf "$TERM_BUILD"
 fi
-
-echo "==> Aktifkan ekstensi"
-if ! as_user gnome-extensions enable "$UUID" 2>/dev/null; then
-    # GNOME (Wayland) baru mengenali UUID baru setelah logout/login. Kalau UUID lama
-    # masih dikenali sesi ini, jalankan versi baru lewat folder lama sebagai jembatan;
-    # versi asli menghapus jembatan ini sendiri setelah login berikutnya.
-    if as_user gnome-extensions info "$OLD_UUID" >/dev/null 2>&1; then
-        BRIDGE="$TARGET_HOME/.local/share/gnome-shell/extensions/$OLD_UUID"
-        as_user mkdir -p "$BRIDGE"
-        as_user cp extension/"$UUID"/* "$BRIDGE/"
-        as_user gnome-extensions enable "$OLD_UUID"
-        echo "   Maskot jalan lewat jembatan sementara; logout/login kapan saja untuk versi penuh."
-    else
-        echo "   Logout/login dulu, lalu: gnome-extensions enable $UUID"
-    fi
+# The old Teman Ngoding terminal build goes once Codedy has its own
+if [ -x "$TERM_PREFIX/bin/ptyxis" ]; then
+    $SUDO rm -rf /usr/local/lib/teman-ngoding
 fi
 
-echo "Selesai! Teman Ngoding siap 🤝"
+echo "Done! Open Codedy from the app grid."

@@ -281,7 +281,7 @@ ptyxis_window_tab_bar_click_pressed_cb (PtyxisWindow    *self,
   gtk_gesture_set_state (GTK_GESTURE (click), GTK_EVENT_SEQUENCE_CLAIMED);
 }
 
-/* Teman Ngoding: double-click a tab to rename it */
+/* Codedy: double-click a tab to rename it */
 static void
 ptyxis_window_tab_bar_double_click_cb (PtyxisWindow    *self,
                                        guint            n_press,
@@ -446,7 +446,7 @@ ptyxis_window_page_attached_cb (PtyxisWindow *self,
   g_assert (ADW_IS_TAB_PAGE (page));
   g_assert (ADW_IS_TAB_VIEW (tab_view));
 
-  /* Teman Ngoding: each tab keeps its own theme, even when moved between windows */
+  /* Codedy: each tab keeps its own theme, even when moved between windows */
   ptyxis_terminal_update_colors (ptyxis_tab_get_terminal (PTYXIS_TAB (adw_tab_page_get_child (page))));
 
   update_visible_and_maybe_close (self);
@@ -750,51 +750,33 @@ ptyxis_window_new_terminal_action (GtkWidget  *widget,
     ptyxis_window_new_tab_action (widget, NULL, param);
 }
 
-/* ---- Teman Ngoding: a new tab first asks which CLI to open ------------ */
+/* ---- Codedy: a new tab first asks which CLI, then which account ------ */
 
-#define TEMAN_NGODING_RUN "/usr/local/bin/teman-ngoding-run"
+#define CODEDY_RUN      "/usr/local/bin/codedy-run"
+#define CODEDY_ACCOUNTS "/usr/local/bin/codedy-accounts"
 
-/* Same ids as bin/teman-ngoding-run; the title is the tab's default (editable) title */
+/* Same ids as bin/codedy-run; the title is the tab's default (editable) title */
 static const struct {
   const char *id;
   const char *title;
-} teman_ngoding_clis[] = {
+} codedy_clis[] = {
   { "claude",   "Claude Code" },
   { "gemini",   "Antigravity CLI" },
   { "codex",    "Codex CLI" },
   { "opencode", "OpenCode" },
-  { "deepseek", "DeepSeek Harness" },
 };
 
 static void
-ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
-                                  const char *action_name,
-                                  GVariant   *param)
+codedy_open_cli_tab (PtyxisWindow *self,
+                     const char   *id,
+                     const char   *title,
+                     const char   *account)
 {
-  PtyxisWindow *self = (PtyxisWindow *)widget;
   g_autoptr(PtyxisProfile) profile = NULL;
-  const char *id = g_variant_get_string (param, NULL);
-  const char *title = NULL;
   PtyxisTab *active_tab;
   PtyxisTab *tab;
 
   g_assert (PTYXIS_IS_WINDOW (self));
-
-  for (guint i = 0; i < G_N_ELEMENTS (teman_ngoding_clis); i++)
-    {
-      if (g_str_equal (id, teman_ngoding_clis[i].id))
-        {
-          title = teman_ngoding_clis[i].title;
-          break;
-        }
-    }
-
-  /* Unknown id ("" = Terminal Biasa): a plain shell tab like upstream */
-  if (title == NULL)
-    {
-      gtk_widget_activate_action (widget, "win.new-terminal", "(ss)", "default", "");
-      return;
-    }
 
   profile = ptyxis_application_dup_default_profile (PTYXIS_APPLICATION_DEFAULT);
   tab = ptyxis_tab_new (profile);
@@ -815,13 +797,118 @@ ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
         vte_terminal_set_size (VTE_TERMINAL (ptyxis_tab_get_terminal (tab)), columns, rows);
     }
 
-  ptyxis_tab_set_command (tab, (const char * const []) { TEMAN_NGODING_RUN, id, NULL });
+  if (account != NULL && account[0] != 0)
+    ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, id, "--account", account, NULL });
+  else
+    ptyxis_tab_set_command (tab, (const char * const []) { CODEDY_RUN, id, NULL });
   ptyxis_tab_set_title_prefix (tab, title);
   ptyxis_tab_set_ignore_osc_title (tab, TRUE);
 
   ptyxis_window_add_tab (self, tab);
   ptyxis_window_set_active_tab (self, tab);
   ptyxis_tab_grab_focus (tab);
+}
+
+typedef struct
+{
+  GWeakRef  window;
+  char     *id;
+  char     *title;
+} CodedyPick;
+
+static void
+codedy_pick_free (CodedyPick *pick)
+{
+  g_weak_ref_clear (&pick->window);
+  g_free (pick->id);
+  g_free (pick->title);
+  g_free (pick);
+}
+
+static void
+codedy_pick_cb (GObject      *object,
+                GAsyncResult *result,
+                gpointer      user_data)
+{
+  GSubprocess *subprocess = G_SUBPROCESS (object);
+  CodedyPick *pick = user_data;
+  g_autoptr(PtyxisWindow) self = g_weak_ref_get (&pick->window);
+  g_autofree char *stdout_buf = NULL;
+  g_autoptr(GError) error = NULL;
+
+  /* The picker prints the chosen account id; closing it prints nothing */
+  if (g_subprocess_communicate_utf8_finish (subprocess, result, &stdout_buf, NULL, &error) &&
+      self != NULL &&
+      g_subprocess_get_if_exited (subprocess) &&
+      g_subprocess_get_exit_status (subprocess) == 0 &&
+      stdout_buf != NULL)
+    {
+      g_strstrip (stdout_buf);
+      if (stdout_buf[0] != 0)
+        codedy_open_cli_tab (self, pick->id, pick->title, stdout_buf);
+    }
+  else if (error != NULL)
+    g_warning ("Codedy account picker failed: %s", error->message);
+
+  codedy_pick_free (pick);
+}
+
+static void
+ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
+                                  const char *action_name,
+                                  GVariant   *param)
+{
+  PtyxisWindow *self = (PtyxisWindow *)widget;
+  g_autoptr(GSubprocess) subprocess = NULL;
+  const char *id = g_variant_get_string (param, NULL);
+  const char *title = NULL;
+  CodedyPick *pick;
+
+  g_assert (PTYXIS_IS_WINDOW (self));
+
+  for (guint i = 0; i < G_N_ELEMENTS (codedy_clis); i++)
+    {
+      if (g_str_equal (id, codedy_clis[i].id))
+        {
+          title = codedy_clis[i].title;
+          break;
+        }
+    }
+
+  /* Unknown id ("" = Plain Terminal): a plain shell tab like upstream */
+  if (title == NULL)
+    {
+      gtk_widget_activate_action (widget, "win.new-terminal", "(ss)", "default", "");
+      return;
+    }
+
+  /* Always ask which account first, even when there is only one */
+  subprocess = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE, NULL,
+                                 CODEDY_ACCOUNTS, "--pick", id, "--print", NULL);
+  if (subprocess == NULL)
+    {
+      codedy_open_cli_tab (self, id, title, NULL);
+      return;
+    }
+
+  pick = g_new0 (CodedyPick, 1);
+  g_weak_ref_init (&pick->window, self);
+  pick->id = g_strdup (id);
+  pick->title = g_strdup (title);
+  g_subprocess_communicate_utf8_async (subprocess, NULL, NULL, codedy_pick_cb, pick);
+}
+
+static void
+ptyxis_window_open_accounts_action (GtkWidget  *widget,
+                                    const char *action_name,
+                                    GVariant   *param)
+{
+  g_autoptr(GSubprocess) subprocess = NULL;
+  g_autoptr(GError) error = NULL;
+
+  subprocess = g_subprocess_new (G_SUBPROCESS_FLAGS_NONE, &error, CODEDY_ACCOUNTS, NULL);
+  if (subprocess == NULL)
+    g_warning ("Could not open Codedy accounts: %s", error->message);
 }
 
 static void
@@ -1329,7 +1416,7 @@ ptyxis_window_set_title_action (GtkWidget  *widget,
 
   dialog = g_object_new (PTYXIS_TYPE_TITLE_DIALOG,
                          "tab", active_tab,
-                         "title", "Ganti Judul Tab",
+                         "title", "Rename Tab",
                          NULL);
 
   adw_dialog_set_presentation_mode (dialog, ADW_DIALOG_FLOATING);
@@ -1410,7 +1497,7 @@ ptyxis_window_preferences_action (GtkWidget  *widget,
     {
       if (PTYXIS_IS_PREFERENCES_WINDOW (iter->data))
         {
-          /* Teman Ngoding: palette choices go to the window that opened Preferences */
+          /* Codedy: palette choices go to the window that opened Preferences */
           gtk_window_set_transient_for (GTK_WINDOW (iter->data), GTK_WINDOW (self));
           gtk_window_present (GTK_WINDOW (iter->data));
           return;
@@ -1699,7 +1786,7 @@ ptyxis_window_add_theme_controls (PtyxisWindow *self)
 
   g_assert (PTYXIS_IS_WINDOW (self));
 
-  /* Teman Ngoding: light/dark only for the active tab, never the app-wide setting */
+  /* Codedy: light/dark only for the active tab, never the app-wide setting */
   (void)settings;
   self->interface_style_action = g_simple_action_new_stateful ("interface-style",
                                                                G_VARIANT_TYPE_STRING,
@@ -1772,7 +1859,7 @@ notify_decoration_layout_cb (PtyxisWindow *self,
 }
 
 
-/* ---- Teman Ngoding: per-tab ("session") palette & light/dark ---------- */
+/* ---- Codedy: per-tab ("session") palette & light/dark ---------- */
 
 /* The window chrome follows the active tab, so it matches the visible terminal */
 gboolean
@@ -2008,7 +2095,7 @@ ptyxis_window_session_palette_dialog_action (GtkWidget  *widget,
                            NULL);
 
   search = gtk_search_entry_new ();
-  gtk_search_entry_set_placeholder_text (GTK_SEARCH_ENTRY (search), "Cari tema…");
+  gtk_search_entry_set_placeholder_text (GTK_SEARCH_ENTRY (search), "Search themes…");
   gtk_widget_set_hexpand (search, TRUE);
   g_signal_connect_object (search, "search-changed",
                            G_CALLBACK (session_palette_search_changed_cb),
@@ -2016,8 +2103,8 @@ ptyxis_window_session_palette_dialog_action (GtkWidget  *widget,
 
   reset_target = g_variant_take_ref (g_variant_new_string (""));
   reset = g_object_new (GTK_TYPE_BUTTON,
-                        "label", "Ikuti Default",
-                        "tooltip-text", "Kembalikan tab ini ke tema default profil",
+                        "label", "Use Default",
+                        "tooltip-text", "Return this tab to the profile's default theme",
                         "action-name", "win.session-palette",
                         "action-target", reset_target,
                         NULL);
@@ -2037,7 +2124,7 @@ ptyxis_window_session_palette_dialog_action (GtkWidget  *widget,
   adw_toolbar_view_set_content (ADW_TOOLBAR_VIEW (toolbar_view), scroller);
 
   dialog = adw_dialog_new ();
-  adw_dialog_set_title (dialog, "Tema Tab Ini");
+  adw_dialog_set_title (dialog, "Tab Theme");
   adw_dialog_set_content_width (dialog, 640);
   adw_dialog_set_content_height (dialog, 560);
   adw_dialog_set_child (dialog, toolbar_view);
@@ -2529,6 +2616,7 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_install_action (widget_class, "win.new-tab", "(ss)", ptyxis_window_new_tab_action);
   gtk_widget_class_install_action (widget_class, "win.new-cli-tab", "s", ptyxis_window_new_cli_tab_action);
   gtk_widget_class_install_action (widget_class, "win.new-tab-picker", NULL, ptyxis_window_new_tab_picker_action);
+  gtk_widget_class_install_action (widget_class, "win.open-accounts", NULL, ptyxis_window_open_accounts_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette", "s", ptyxis_window_session_palette_action);
   gtk_widget_class_install_action (widget_class, "win.session-palette-dialog", NULL, ptyxis_window_session_palette_dialog_action);
   gtk_widget_class_install_action (widget_class, "win.new-window", "(ss)", ptyxis_window_new_window_action);

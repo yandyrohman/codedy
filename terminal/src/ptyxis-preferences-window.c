@@ -638,7 +638,7 @@ ptyxis_preferences_window_drop_palette_cb (PtyxisPreferencesWindow *self,
   return FALSE;
 }
 
-/* Teman Ngoding: palettes here belong to the terminal window that opened
+/* Codedy: palettes here belong to the terminal window that opened
  * Preferences (its transient-for), never to the shared default profile.
  */
 static PtyxisWindow *

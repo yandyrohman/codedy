@@ -1,0 +1,9 @@
+[Unit]
+Description=Codedy: refresh AI CLI accounts and usage
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=3min
+
+[Install]
+WantedBy=timers.target

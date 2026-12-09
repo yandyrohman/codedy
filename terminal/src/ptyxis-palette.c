@@ -411,7 +411,7 @@ ptyxis_palette_load_info (const char         *path,
 
   data->name = g_intern_string (name);
 
-  /* Teman Ngoding: Order= sets the position in the theme list (user palettes without it go last) */
+  /* Codedy: Order= sets the position in the theme list (user palettes without it go last) */
   if (g_key_file_has_key (key_file, "Palette", "Order", NULL))
     data->order = g_key_file_get_integer (key_file, "Palette", "Order", NULL);
   else

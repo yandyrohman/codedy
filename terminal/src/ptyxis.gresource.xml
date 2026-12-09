@@ -35,38 +35,38 @@
     <!-- CSS -->
     <file>style.css</file>
 
-    <!-- Teman Ngoding: 21 tema, urutan dari key Order= -->
+    <!-- Codedy: built-in dark themes, listed by their Order= key -->
     <file>palettes/ubuntu.palette</file>
     <file>palettes/hacker.palette</file>
-    <file>palettes/fosfor-amber.palette</file>
-    <file>palettes/dos-biru.palette</file>
-    <file>palettes/neon-kota.palette</file>
+    <file>palettes/amber-phosphor.palette</file>
+    <file>palettes/blue-dos.palette</file>
+    <file>palettes/neon-city.palette</file>
     <file>palettes/retro-64.palette</file>
-    <file>palettes/laut-dalam.palette</file>
-    <file>palettes/hutan.palette</file>
-    <file>palettes/merah-darah.palette</file>
-    <file>palettes/kopi-susu.palette</file>
-    <file>palettes/kutub.palette</file>
-    <file>palettes/grafit.palette</file>
-    <file>palettes/konsol-genggam.palette</file>
-    <file>palettes/stabilo.palette</file>
-    <file>palettes/jeruk.palette</file>
+    <file>palettes/deep-sea.palette</file>
+    <file>palettes/forest.palette</file>
+    <file>palettes/blood-red.palette</file>
+    <file>palettes/latte.palette</file>
+    <file>palettes/polar.palette</file>
+    <file>palettes/graphite.palette</file>
+    <file>palettes/handheld.palette</file>
+    <file>palettes/highlighter.palette</file>
+    <file>palettes/tangerine.palette</file>
     <file>palettes/noir.palette</file>
     <file>palettes/sakura.palette</file>
     <file>palettes/lavender.palette</file>
-    <file>palettes/langit.palette</file>
+    <file>palettes/night-sky.palette</file>
     <file>palettes/mint.palette</file>
-    <file>palettes/kamar-gelap.palette</file>
+    <file>palettes/darkroom.palette</file>
     <file>palettes/lava.palette</file>
-    <file>palettes/racun.palette</file>
-    <file>palettes/senja.palette</file>
-    <file>palettes/arkade.palette</file>
+    <file>palettes/toxic.palette</file>
+    <file>palettes/dusk.palette</file>
+    <file>palettes/arcade.palette</file>
     <file>palettes/patina.palette</file>
-    <file>palettes/semangka.palette</file>
-    <file>palettes/tentara.palette</file>
-    <file>palettes/kunyit.palette</file>
-    <file>palettes/cabai.palette</file>
-    <file>palettes/tosca.palette</file>
+    <file>palettes/watermelon.palette</file>
+    <file>palettes/army.palette</file>
+    <file>palettes/turmeric.palette</file>
+    <file>palettes/chili.palette</file>
+    <file>palettes/teal.palette</file>
     <file>palettes/fuchsia.palette</file>
     <file>palettes/pandan.palette</file>
     <file>palettes/aurora.palette</file>

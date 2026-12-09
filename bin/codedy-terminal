@@ -1,0 +1,13 @@
+#!/bin/bash
+# Codedy's own terminal: Ptyxis (built from terminal/) with its own app id and settings,
+# so the system Ptyxis is left alone. A new tab asks for a CLI and an account; every tab has
+# its own theme and title. Falls back to the system Ptyxis when it is not built yet.
+PREFIX=/usr/local/lib/codedy/terminal
+
+if [ -x "$PREFIX/bin/ptyxis" ]; then
+    export GSETTINGS_SCHEMA_DIR="$PREFIX/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
+    export XDG_DATA_DIRS="$PREFIX/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    exec "$PREFIX/bin/ptyxis" "$@"
+fi
+
+exec ptyxis "$@"

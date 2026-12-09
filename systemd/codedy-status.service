@@ -1,0 +1,8 @@
+[Unit]
+Description=Codedy: collect AI CLI accounts and usage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/codedy-account status

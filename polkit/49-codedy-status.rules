@@ -1,0 +1,10 @@
+// Let user yandi start the Codedy status service without a password.
+// Only this unit and only the "start" verb.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "codedy-status.service" &&
+        action.lookup("verb") == "start" &&
+        subject.user == "yandi") {
+        return polkit.Result.YES;
+    }
+});

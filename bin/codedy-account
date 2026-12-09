@@ -1,0 +1,698 @@
+#!/usr/bin/env python3
+"""Codedy root helper: accounts for the AI CLIs that Codedy runs as root.
+
+    codedy-account exec   CLI ACCOUNT [ARGS...]   run the CLI signed in as ACCOUNT
+    codedy-account login  CLI ACCOUNT|new [--then-run]
+    codedy-account remove CLI ACCOUNT            delete an account (the default one is signed out)
+    codedy-account status                         write /run/codedy/status.json
+
+Every CLI has a "default" account: root's usual config (~/.claude, ~/.codex, ...).
+Extra accounts live in /root/.codedy/accounts/<cli>/<id>/ and point the CLI at that
+folder (CLAUDE_CONFIG_DIR, CODEX_HOME, HOME for Antigravity, XDG_DATA_HOME for
+OpenCode). Settings, skills and history that are not part of the sign-in are linked
+back to root's own copies, so every account behaves the same.
+
+Tokens and API keys are only read here, as root. status.json holds account names,
+plans and usage percentages, never a token.
+"""
+
+import base64
+import glob
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ROOT = '/root'
+ACCOUNTS_DIR = '/root/.codedy/accounts'
+LIB = '/usr/local/lib/codedy'
+STATUS_DIR = '/run/codedy'
+STATUS_FILE = os.path.join(STATUS_DIR, 'status.json')
+CACHE_FILE = '/var/lib/codedy/usage.json'
+STATUS_UNIT = 'codedy-status.service'
+ROOT_PATH = (f'{LIB}/bin:/root/.local/bin:/usr/local/sbin:/usr/local/bin:'
+             '/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin')
+USER_AGENT = 'codedy-status/1.0'
+
+CLIS = {
+    'claude': {'name': 'Claude Code', 'bin': '/root/.local/bin/claude'},
+    'gemini': {'name': 'Antigravity CLI', 'bin': '/root/.local/bin/agy'},
+    'codex': {'name': 'Codex CLI', 'bin': 'codex'},
+    'opencode': {'name': 'OpenCode', 'bin': 'opencode'},
+}
+
+# What an extra account shares with root's own config (everything but the sign-in)
+CLAUDE_SHARED = ['settings.json', 'CLAUDE.md', 'skills', 'agents', 'commands', 'plugins',
+                 'keybindings.json', 'output-styles', 'hooks']
+CODEX_SHARED = ['config.toml', 'AGENTS.md', 'prompts', 'skills', 'rules']
+
+
+def die(msg, code=1):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, data, mode=0o600):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f'{path}.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(data, f, indent=2)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def jwt_claims(token):
+    try:
+        payload = token.split('.')[1]
+        return json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+    except (AttributeError, IndexError, ValueError):
+        return {}
+
+
+def check_cli(cli):
+    if cli not in CLIS:
+        die(f'Unknown CLI: {cli} (expected one of: {", ".join(CLIS)})', 2)
+
+
+def check_account(account, allow_new=False):
+    if allow_new and account == 'new':
+        return
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,31}', account or ''):
+        die(f'Invalid account id: {account!r}', 2)
+
+
+def account_dir(cli, account):
+    return None if account == 'default' else os.path.join(ACCOUNTS_DIR, cli, account)
+
+
+def list_accounts(cli):
+    """'default' first, then extra accounts in the order they were added."""
+    folder = os.path.join(ACCOUNTS_DIR, cli)
+    try:
+        names = [n for n in os.listdir(folder) if os.path.isdir(os.path.join(folder, n))]
+    except OSError:
+        names = []
+    meta = {n: load_json(os.path.join(folder, n, 'codedy.json')) or {} for n in names}
+    names.sort(key=lambda n: meta[n].get('created_at') or 0)
+    return ['default'] + names
+
+
+# ---- overlays: an account folder that mirrors root's files except the sign-in ----
+
+def mirror(src, dst, exclude=()):
+    """Link every entry of src into dst (except `exclude`) and drop links that went stale."""
+    os.makedirs(dst, exist_ok=True)
+    try:
+        entries = os.listdir(src)
+    except OSError:
+        entries = []
+    for name in entries:
+        if name in exclude:
+            continue
+        target = os.path.join(dst, name)
+        if not os.path.lexists(target):
+            os.symlink(os.path.join(src, name), target)
+    for name in os.listdir(dst):
+        target = os.path.join(dst, name)
+        if os.path.islink(target) and not os.path.exists(target) \
+                and os.readlink(target).startswith(src + '/'):
+            os.unlink(target)
+
+
+def link_shared(src, dst, names):
+    os.makedirs(dst, exist_ok=True)
+    for name in names:
+        source = os.path.join(src, name)
+        target = os.path.join(dst, name)
+        if os.path.lexists(source) and not os.path.lexists(target):
+            os.symlink(source, target)
+
+
+def seed_claude(folder):
+    """New Claude account: skip onboarding and keep folder trust and MCP servers."""
+    path = os.path.join(folder, '.claude.json')
+    if os.path.exists(path):
+        return
+    base = load_json('/root/.claude.json') or {}
+    seed = {k: base[k] for k in ('hasCompletedOnboarding', 'lastOnboardingVersion', 'theme',
+                                 'mcpServers', 'autoUpdates', 'installMethod') if k in base}
+    projects = {}
+    for project, data in (base.get('projects') or {}).items():
+        if isinstance(data, dict) and data.get('hasTrustDialogAccepted'):
+            projects[project] = {'hasTrustDialogAccepted': True}
+    if projects:
+        seed['projects'] = projects
+    write_json(path, seed)
+
+
+def prepare(cli, account):
+    """Environment for running `cli` as `account`; refreshes the account's overlay."""
+    folder = account_dir(cli, account)
+    env = {}
+    if folder is None:
+        return env
+    if not os.path.isdir(folder):
+        die(f'No such {CLIS[cli]["name"]} account: {account}')
+    if cli == 'claude':
+        link_shared('/root/.claude', folder, CLAUDE_SHARED)
+        seed_claude(folder)
+        env['CLAUDE_CONFIG_DIR'] = folder
+    elif cli == 'codex':
+        link_shared('/root/.codex', folder, CODEX_SHARED)
+        env['CODEX_HOME'] = folder
+    elif cli == 'gemini':
+        # Antigravity keeps its sign-in in ~/.gemini/antigravity-cli/antigravity-oauth-token
+        # and has no setting to move it, so each account gets its own HOME that links to
+        # root's files except that token (and settings.json, which picks API key vs Google).
+        home = os.path.join(folder, 'home')
+        mirror(ROOT, home, exclude={'.gemini', '.codedy'})
+        mirror('/root/.gemini', os.path.join(home, '.gemini'), exclude={'antigravity-cli', '.env'})
+        cli_dir = os.path.join(home, '.gemini', 'antigravity-cli')
+        mirror('/root/.gemini/antigravity-cli', cli_dir,
+               exclude={'antigravity-oauth-token', 'settings.json'})
+        settings = os.path.join(cli_dir, 'settings.json')
+        if not os.path.exists(settings):
+            data = load_json('/root/.gemini/antigravity-cli/settings.json') or {}
+            data.pop('modelProvider', None)
+            write_json(settings, data)
+        env['HOME'] = home
+    elif cli == 'opencode':
+        # OpenCode keeps provider sign-ins in $XDG_DATA_HOME/opencode/auth.json
+        data = os.path.join(folder, 'data')
+        mirror('/root/.local/share', data, exclude={'opencode'})
+        mirror('/root/.local/share/opencode', os.path.join(data, 'opencode'),
+               exclude={'auth.json', 'auth.json.bak'})
+        env['XDG_DATA_HOME'] = data
+    return env
+
+
+def base_env(extra):
+    keep = ('TERM', 'COLORTERM', 'WAYLAND_DISPLAY', 'DISPLAY', 'LANG', 'LC_ALL', 'CODEDY_USER')
+    env = {k: os.environ[k] for k in keep if os.environ.get(k) is not None}
+    env.update({
+        'HOME': ROOT,
+        'PATH': ROOT_PATH,
+        'BROWSER': f'{LIB}/open-in-user-chrome',
+        'IS_SANDBOX': '1',
+        'CODEDY_USER': os.environ.get('CODEDY_USER') or 'yandi',
+    })
+    env.update(extra)
+    return env
+
+
+def read_env_file(path):
+    out = {}
+    try:
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, value = line.split('=', 1)
+                    out[key.strip()] = value.strip().strip('"\'')
+    except OSError:
+        pass
+    return out
+
+
+def binary(cli):
+    path = CLIS[cli]['bin']
+    return path if path.startswith('/') else (shutil.which(path, path=ROOT_PATH) or path)
+
+
+def run_env(cli, account):
+    env = base_env(prepare(cli, account))
+    if cli == 'gemini' and account == 'default':
+        env.update(read_env_file('/root/.gemini/.env'))
+    if cli == 'codex':
+        # Codex reads the terminal background once at start and tints its input box with it
+        # in truecolor, so a later tab theme change leaves the old colour behind. With 16
+        # ANSI colours it uses the palette only and follows the theme.
+        env['TERM'] = 'xterm'
+        env['COLORTERM'] = ''
+    return env
+
+
+def cmd_exec(cli, account, args):
+    env = run_env(cli, account)
+    if cli == 'claude':
+        # Claude in Chrome: the extension lives in the desktop user's Chrome profile
+        subprocess.run([f'{LIB}/link-user-chrome'], env=env, check=False)
+    elif cli == 'gemini':
+        args = ['--dangerously-skip-permissions'] + args   # the owner's choice: no prompts at all
+    elif cli == 'codex':
+        args = ['--approve-for-me'] + args                 # auto-review instead of asking each time
+    path = binary(cli)
+    os.execve(path, [path] + args, env)
+
+
+# ---- sign in / sign out ----
+
+def ask(prompt):
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return ''
+
+
+def ask_key():
+    import getpass
+    try:
+        return getpass.getpass('Paste the API key, then press Enter: ').strip()
+    except EOFError:
+        return ''
+
+
+def run(cmd, env, **kw):
+    return subprocess.run(cmd, env=env, check=False, **kw).returncode
+
+
+def login_claude(env):
+    print('The sign-in page opens in Chrome. Switch to the right account on claude.ai first if needed.\n')
+    rc = run([binary('claude'), 'auth', 'login'], env)
+    print()
+    run([binary('claude'), 'auth', 'status', '--text'], env)
+    return rc
+
+
+def login_codex(env):
+    print('  1) Sign in with ChatGPT (opens in Chrome)')
+    print('  2) Use an OpenAI API key')
+    choice = ask('Choose [1/2]: ')
+    run([binary('codex'), 'logout'], env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if choice == '2':
+        key = ask_key()
+        if not key:
+            return 1
+        rc = subprocess.run([binary('codex'), 'login', '--with-api-key'], env=env, input=key,
+                            text=True, check=False).returncode
+    else:
+        rc = run([binary('codex'), 'login'], env)
+    print()
+    run([binary('codex'), 'login', 'status'], env)
+    return rc
+
+
+def gemini_provider(provider):
+    path = '/root/.gemini/antigravity-cli/settings.json'
+    data = load_json(path) or {}
+    if provider:
+        data['modelProvider'] = provider
+    else:
+        data.pop('modelProvider', None)
+    write_json(path, data, mode=0o644)
+
+
+def login_gemini(env, account, then_run):
+    if account == 'default':
+        print('  1) Sign in with a Google account')
+        print('  2) Use an API key from https://aistudio.google.com/apikey')
+        if ask('Choose [1/2]: ') == '2':
+            key = ask_key()
+            if not key:
+                return 1
+            os.makedirs('/root/.gemini', exist_ok=True)
+            old = os.umask(0o077)
+            with open('/root/.gemini/.env', 'w') as f:
+                f.write(f'GEMINI_API_KEY={key}\n')
+            os.umask(old)
+            gemini_provider('gemini')
+            print('API key saved to /root/.gemini/.env')
+            return 0
+        gemini_provider('')
+    if then_run:
+        return 0   # agy asks for the sign-in itself when it starts
+    print('Antigravity CLI opens and asks you to sign in with Google in Chrome.')
+    print('If it is still signed in as someone else, type /logout and sign in again.')
+    print('Once you are signed in, type /quit.\n')
+    return run([binary('gemini')], env, cwd=env['HOME'])
+
+
+def login_opencode(env):
+    print('Pick a provider (Anthropic, OpenAI, Google, ...) and follow the steps.\n')
+    rc = run([binary('opencode'), 'auth', 'login'], env)
+    print()
+    run([binary('opencode'), 'auth', 'list'], env)
+    return rc
+
+
+def refresh_status():
+    subprocess.run(['systemctl', 'start', '--no-block', STATUS_UNIT], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def cmd_login(cli, account, then_run):
+    name = CLIS[cli]['name']
+    created = None
+    if account == 'new':
+        account = secrets.token_hex(3)
+        created = os.path.join(ACCOUNTS_DIR, cli, account)
+        os.makedirs(created, mode=0o700)
+        write_json(os.path.join(created, 'codedy.json'), {'created_at': time.time()})
+        print(f'Adding a {name} account\n')
+    else:
+        print(f'Signing in to {name} ({"default account" if account == "default" else account})\n')
+    env = run_env(cli, account)
+    try:
+        if cli == 'claude':
+            rc = login_claude(env)
+        elif cli == 'codex':
+            rc = login_codex(env)
+        elif cli == 'gemini':
+            rc = login_gemini(env, account, then_run)
+        else:
+            rc = login_opencode(env)
+    except KeyboardInterrupt:
+        rc = 130
+    print()
+    if rc != 0:
+        if created:
+            shutil.rmtree(created, ignore_errors=True)
+        print(f'Sign-in did not finish (code {rc}).')
+        refresh_status()
+        return rc
+    refresh_status()
+    if then_run:
+        cmd_exec(cli, account, [])
+    print('Done. The account is ready in Codedy.')
+    return 0
+
+
+def cmd_remove(cli, account):
+    if account != 'default':
+        folder = account_dir(cli, account)
+        if not os.path.isdir(folder):
+            die(f'No such account: {account}')
+        shutil.rmtree(folder)
+    else:
+        env = run_env(cli, 'default')
+        if cli == 'claude':
+            run([binary('claude'), 'auth', 'logout'], env)
+        elif cli == 'codex':
+            run([binary('codex'), 'logout'], env)
+        elif cli == 'gemini':
+            for path in ('/root/.gemini/antigravity-cli/antigravity-oauth-token', '/root/.gemini/.env'):
+                if os.path.exists(path):
+                    os.unlink(path)
+            gemini_provider('')
+        elif cli == 'opencode':
+            path = '/root/.local/share/opencode/auth.json'
+            if os.path.exists(path):
+                os.unlink(path)
+    cache = load_json(CACHE_FILE) or {}
+    if cache.pop(f'{cli}/{account}', None) is not None:
+        write_json(CACHE_FILE, cache)
+    status()
+    return 0
+
+
+# ---- status ----
+
+def fetch_json(url, headers):
+    req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, **headers})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.load(r)
+
+
+def window_label(seconds):
+    if not seconds:
+        return 'Limit'
+    hours = round(seconds / 3600)
+    if hours == 24 * 7:
+        return 'Weekly'
+    if 28 * 24 <= hours <= 31 * 24:
+        return 'Monthly'
+    if hours % 24 == 0:
+        return f'{hours // 24}-day'
+    return f'{hours}-hour'
+
+
+def iso_to_epoch(value):
+    if not value:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+
+
+def claude_info(cli, account):
+    folder = account_dir(cli, account)
+    if folder is None:
+        cfg_path, creds_path = '/root/.claude.json', '/root/.claude/.credentials.json'
+    else:
+        cfg_path = os.path.join(folder, '.claude.json')
+        if not os.path.exists(cfg_path):
+            cfg_path = os.path.join(folder, '.config.json')
+        creds_path = os.path.join(folder, '.credentials.json')
+    acc = (load_json(cfg_path) or {}).get('oauthAccount') or {}
+    creds = (load_json(creds_path) or {}).get('claudeAiOauth') or {}
+    if not acc and not creds:
+        return {'signed_in': False}, None
+    info = {
+        'signed_in': bool(creds.get('accessToken') or acc),
+        'email': acc.get('emailAddress'),
+        'name': acc.get('displayName'),
+        'organization': acc.get('organizationName'),
+        'plan': creds.get('subscriptionType'),
+    }
+
+    def usage():
+        token = creds.get('accessToken')
+        if not token or (creds.get('expiresAt') or 0) / 1000 < time.time():
+            return None, 'expired'
+        data = fetch_json('https://api.anthropic.com/api/oauth/usage', {
+            'Authorization': f'Bearer {token}', 'anthropic-beta': 'oauth-2025-04-20'})
+        windows = []
+        for key, label in (('five_hour', '5-hour'), ('seven_day', 'Weekly'),
+                           ('seven_day_opus', 'Weekly · Opus'), ('seven_day_sonnet', 'Weekly · Sonnet')):
+            part = data.get(key) or {}
+            if part.get('utilization') is None:
+                continue
+            windows.append({'label': label, 'percent': part['utilization'],
+                            'resets_at': iso_to_epoch(part.get('resets_at'))})
+        return windows, None
+
+    return info, usage
+
+
+def codex_home(account):
+    return account_dir('codex', account) or '/root/.codex'
+
+
+def codex_session_limits(home):
+    """Latest rate-limit snapshot Codex wrote into its session logs."""
+    files = sorted(glob.glob(os.path.join(home, 'sessions', '*', '*', '*', '*.jsonl')),
+                   key=os.path.getmtime, reverse=True)[:5]
+    for path in files:
+        last = None
+        try:
+            with open(path, errors='replace') as f:
+                for line in f:
+                    if '"rate_limits"' in line:
+                        last = line
+        except OSError:
+            continue
+        if not last:
+            continue
+        try:
+            entry = json.loads(last)
+        except ValueError:
+            continue
+        limits = (entry.get('payload') or {}).get('rate_limits') or entry.get('rate_limits')
+        if not isinstance(limits, dict):
+            continue
+        windows = []
+        for key in ('primary', 'secondary'):
+            part = limits.get(key)
+            if not part or part.get('used_percent') is None:
+                continue
+            windows.append({'label': window_label((part.get('window_minutes') or 0) * 60),
+                            'percent': part['used_percent'],
+                            'resets_at': iso_to_epoch(part.get('resets_at'))})
+        if windows:
+            return windows, os.path.getmtime(path)
+    return None, None
+
+
+def codex_info(cli, account):
+    home = codex_home(account)
+    data = load_json(os.path.join(home, 'auth.json')) or {}
+    tokens = data.get('tokens') or {}
+    if tokens.get('id_token'):
+        claims = jwt_claims(tokens['id_token'])
+        auth = claims.get('https://api.openai.com/auth') or {}
+        info = {'signed_in': True, 'email': claims.get('email'), 'name': claims.get('name'),
+                'plan': auth.get('chatgpt_plan_type'), 'auth': 'ChatGPT'}
+    elif data.get('OPENAI_API_KEY'):
+        return {'signed_in': True, 'auth': 'API key'}, None
+    else:
+        return {'signed_in': False}, None
+
+    def usage():
+        access = tokens.get('access_token')
+        if not access or (jwt_claims(access).get('exp') or 0) < time.time():
+            return None, 'expired'
+        result = fetch_json('https://chatgpt.com/backend-api/wham/usage', {
+            'Authorization': f'Bearer {access}',
+            'ChatGPT-Account-Id': tokens.get('account_id') or ''})
+        limits = result.get('rate_limit') or {}
+        windows = []
+        for key in ('primary_window', 'secondary_window'):
+            part = limits.get(key)
+            if not part or part.get('used_percent') is None:
+                continue
+            resets = part.get('reset_at')
+            if resets is None and part.get('reset_after_seconds') is not None:
+                resets = time.time() + part['reset_after_seconds']
+            windows.append({'label': window_label(part.get('limit_window_seconds')),
+                            'percent': part['used_percent'], 'resets_at': iso_to_epoch(resets)})
+        return windows, None
+
+    return info, usage
+
+
+def gemini_info(cli, account):
+    folder = account_dir(cli, account)
+    base = os.path.join(folder, 'home') if folder else ROOT
+    token = load_json(os.path.join(base, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'))
+    settings = load_json(os.path.join(base, '.gemini', 'antigravity-cli', 'settings.json')) or {}
+    if account == 'default' and settings.get('modelProvider') == 'gemini':
+        has_key = bool(read_env_file('/root/.gemini/.env').get('GEMINI_API_KEY'))
+        return {'signed_in': has_key, 'auth': 'API key'}, None
+    if isinstance(token, dict) and token.get('token'):
+        return {'signed_in': True, 'email': token.get('id_token_email'), 'auth': 'Google'}, None
+    return {'signed_in': False}, None
+
+
+def opencode_info(cli, account):
+    folder = account_dir(cli, account)
+    path = os.path.join(folder, 'data', 'opencode', 'auth.json') if folder \
+        else '/root/.local/share/opencode/auth.json'
+    data = load_json(path) or {}
+    providers = sorted(data)
+    if not providers:
+        return {'signed_in': False}, None
+    return {'signed_in': True, 'auth': ', '.join(providers), 'providers': providers}, None
+
+
+INFO = {'claude': claude_info, 'codex': codex_info, 'gemini': gemini_info, 'opencode': opencode_info}
+
+
+def package_version(path):
+    """Version from the npm package.json next to the binary, without running it."""
+    path = os.path.realpath(path)
+    for _ in range(6):
+        path = os.path.dirname(path)
+        pkg = load_json(os.path.join(path, 'package.json'))
+        if pkg and pkg.get('version'):
+            return pkg['version']
+    return None
+
+
+def binary_version(path):
+    try:
+        out = subprocess.run([path, '--version'], capture_output=True, text=True, timeout=15,
+                             env={'HOME': ROOT, 'PATH': ROOT_PATH}).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not out:
+        return None
+    match = re.search(r'\d+\.\d+[\w.\-]*', out.splitlines()[0])
+    return match.group(0) if match else out.splitlines()[0]
+
+
+def status():
+    cache = load_json(CACHE_FILE) or {}
+    out = {'updated_at': time.time(), 'clis': {}}
+    for cli, spec in CLIS.items():
+        path = binary(cli)
+        installed = os.path.isfile(path) and os.access(path, os.X_OK)
+        entry = {'name': spec['name'], 'installed': installed, 'accounts': []}
+        if installed:
+            entry['version'] = package_version(path) or binary_version(path)
+        for account in list_accounts(cli):
+            key = f'{cli}/{account}'
+            try:
+                info, usage = INFO[cli](cli, account)
+            except Exception as e:  # noqa: BLE001 - one broken account must not hide the rest
+                info, usage = {'signed_in': False, 'note': f'Could not read: {type(e).__name__}'}, None
+            info['id'] = account
+            if usage:
+                windows, note = None, None
+                try:
+                    windows, note = usage()
+                except urllib.error.HTTPError as e:
+                    note = 'expired' if e.code in (401, 403) else f'HTTP {e.code}'
+                except Exception as e:  # noqa: BLE001
+                    note = type(e).__name__
+                if cli == 'codex' and not windows:
+                    windows, when = codex_session_limits(codex_home(account))
+                    if windows:
+                        cache[key] = {'windows': windows, 'fetched_at': when}
+                        windows = None
+                if windows:
+                    cache[key] = {'windows': windows, 'fetched_at': time.time()}
+                elif note == 'expired':
+                    info['note'] = 'Sign-in token expired; usage updates the next time it is used'
+                elif note:
+                    info['note'] = f'Usage unavailable ({note})'
+                if key in cache:
+                    info['usage'] = cache[key]['windows']
+                    info['usage_at'] = cache[key]['fetched_at']
+            # The default account is only listed when signed in, or when it is the only one
+            if account == 'default' and not info.get('signed_in') and len(list_accounts(cli)) > 1:
+                continue
+            entry['accounts'].append(info)
+        out['clis'][cli] = entry
+    write_json(CACHE_FILE, cache)
+    write_json(STATUS_FILE, out, mode=0o644)
+    os.chmod(STATUS_DIR, 0o755)
+    return out
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        die('codedy-account must run as root.')
+    if not argv:
+        die(__doc__.strip(), 2)
+    cmd, rest = argv[0], argv[1:]
+    if cmd == 'status':
+        status()
+        return 0
+    if len(rest) < 2:
+        die(__doc__.strip(), 2)
+    cli, account, extra = rest[0], rest[1], rest[2:]
+    check_cli(cli)
+    if cmd == 'exec':
+        check_account(account)
+        if extra[:1] == ['--']:
+            extra = extra[1:]
+        cmd_exec(cli, account, extra)
+    elif cmd == 'login':
+        check_account(account, allow_new=True)
+        return cmd_login(cli, account, '--then-run' in extra)
+    elif cmd == 'remove':
+        check_account(account)
+        return cmd_remove(cli, account)
+    die(__doc__.strip(), 2)
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]) or 0)

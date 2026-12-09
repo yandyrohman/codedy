@@ -1,124 +1,124 @@
-# Teman Ngoding 🤝
+# Codedy
 
-Maskot piksel yang hidup di desktop GNOME. Dia mengambang, berkedip, ngobrol, main,
-dan bisa diklik untuk membuka CLI AI (sebagai root) di terminal. Karakternya bisa
-diganti lewat tombol kecil **⇄** di kartu menu:
+Codedy opens AI coding CLIs as root in its own terminal, signed in with the account you pick:
 
-| Karakter | Tampilan | Membuka |
+| CLI | Runs |
+|---|---|
+| **Claude Code** | `/root/.local/bin/claude` |
+| **Antigravity CLI** (Gemini) | `/root/.local/bin/agy` |
+| **Codex CLI** | `codex` (npm global) |
+| **OpenCode** | `opencode` (npm global) |
+
+## Accounts
+
+Every CLI can have several accounts. Opening a CLI always shows an account picker first,
+even with a single account, with each account's usage:
+
+- **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
+- **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
+- **Antigravity CLI** and **OpenCode** do not report usage limits; they show the account only.
+
+The **Codedy** app (click the icon) is the account dashboard: every CLI, its accounts, their
+usage and reset times. From there you can open a CLI with an account, **Add account**,
+**Rename…** (a name shown in Codedy only), **Sign In Again…**, and **Remove…** (asks for your
+password through polkit). Usage is refreshed every 3 minutes and when the dashboard or picker opens.
+
+How it works: each CLI keeps a **default** account, which is root's usual config (`~/.claude`,
+`~/.codex`, ...). Extra accounts live in `/root/.codedy/accounts/<cli>/<id>/`, and Codedy
+points the CLI at that folder:
+
+| CLI | Per-account setting | Shared with the default account |
 |---|---|---|
-| **Claude** (default) | Clawd oranye bermahkota 👑 | Claude Code |
-| **Gemini** | Gradasi biru-ungu dengan bintang ✦ | Antigravity CLI (`agy`) |
-| **Codex** | Putih dengan layar terminal `>_` di kepala | Codex CLI |
-| **OpenCode** | Abu gelap dengan kurung kurawal `{ }` | OpenCode |
-| **DeepSeek** | Paus biru dengan semburan air 🐋 | DeepSeek Harness (`dsh web`, Web UI di Chrome) |
+| Claude Code | `CLAUDE_CONFIG_DIR` | `settings.json`, `CLAUDE.md`, skills, agents, commands, plugins, hooks; folder trust + MCP servers are copied once |
+| Codex CLI | `CODEX_HOME` | `config.toml`, `AGENTS.md`, prompts, skills, rules |
+| Antigravity CLI | `HOME` (a folder that links to root's files) | everything except the sign-in token and `settings.json` |
+| OpenCode | `XDG_DATA_HOME` (links to root's data) | everything except `auth.json` (provider sign-ins) |
 
-Semua karakter memakai kerangka yang sama, jadi semua animasi, adegan, dan interaksi
-berlaku untuk semuanya. Pilihan karakter disimpan di `~/.config/teman-ngoding.json`.
-Kartu "Akun Saya" menampilkan akun CLI karakter aktif; sisa limit hanya tersedia untuk Claude Code.
+Usage of an account whose sign-in token has expired is shown as last measured; a window
+whose reset time has passed counts as 0%.
 
-## Terminal sendiri: pilih CLI per tab, tema & judul per tab
+## Terminal
 
-CLI dibuka di terminal milik Teman Ngoding sendiri (namanya juga "Teman Ngoding"), yaitu Ptyxis 50.1 (folder `terminal/`) yang dibangun
-dengan app-id dan setting sendiri (`io.github.yandyrohman.TemanNgoding.Terminal`). Ptyxis bawaan
-sistem tidak diubah sama sekali.
+CLIs open in Codedy's own terminal: Ptyxis 50.1 (folder `terminal/`) built with its own app
+id and settings (`io.github.yandyrohman.Codedy`). The system Ptyxis is left untouched.
 
-- **Tab baru = pilih CLI dulu.** Tombol **+** di kiri atas (atau `Ctrl+Shift+T`, atau ☰ → **Tab Baru…**)
-  membuka pilihan: Claude Code, Antigravity CLI, Codex CLI, OpenCode, DeepSeek Harness, atau
-  **Terminal Biasa** (shell user). Panah ▾ di sebelahnya tetap berisi profil/container bawaan Ptyxis.
-- **Tema per tab.** ☰ → **Tema Tab Ini…** (atau palette di Preferences) dan tombol Sistem/Terang/Gelap
-  di atas menu ☰ hanya mengubah tab yang sedang aktif. Tiap tab menyimpan temanya sendiri (ikut terbawa
-  kalau tab dipindah ke jendela lain); bingkai jendela mengikuti tab yang aktif. Tab baru mulai dari tema
-  default; **Ikuti Default** mengembalikan tab ke palette profil. Tema tidak disimpan setelah tab ditutup.
-- **Judul tab bisa diganti.** Defaultnya nama CLI-nya (mis. "Claude Code"; judul yang dikirim CLI
-  diabaikan). Ganti lewat **klik dua kali** pada tab, klik kanan tab → **Ganti Judul…**, ☰ →
-  **Ganti Judul Tab…**, atau shortcut Set Title. Judul dikosongkan = kembali memakai judul dari program.
+- **New tab = choose a CLI, then an account.** The **+** button (or `Ctrl+Shift+T`, or ☰ →
+  **New Tab…**) lists Claude Code, Antigravity CLI, Codex CLI, OpenCode and **Plain Terminal**
+  (the user's shell). The ▾ next to it keeps Ptyxis' profiles and containers. ☰ → **Accounts…**
+  opens the dashboard.
+- **Per-tab theme.** ☰ → **Tab Theme…** (or the palette in Preferences) and the
+  System/Light/Dark switch above the ☰ menu change only the active tab. Each tab keeps its theme
+  (also when moved to another window); the window frame follows the active tab. **Use Default**
+  returns a tab to the profile palette. Themes are not saved after a tab closes. 36 dark themes
+  are built in; Ubuntu is the default.
+- **Renamable tab titles.** The default title is the CLI's name (titles sent by the CLI are
+  ignored). Rename by **double-clicking** the tab, right-click → **Rename…**, ☰ → **Rename Tab…**
+  or the Set Title shortcut. An empty title goes back to the program's title.
 
-Perubahan terhadap upstream: `git diff ce6c5a7 -- terminal/` (commit vendor Ptyxis 50.1 yang masih asli).
+Changes against upstream: `git diff ce6c5a7 -- terminal/` (the commit that vendors Ptyxis 50.1 unchanged).
 
-## Isi repo
+## Repository
 
-| Folder | Isi | Dipasang ke |
+| Path | What | Installed to |
 |---|---|---|
-| `extension/teman-ngoding@yandi/` | Ekstensi GNOME Shell (`buddy.js` = maskot & karakter, `extension.js` = pemuat) | `~/.local/share/gnome-shell/extensions/` |
-| `bin/teman-ngoding-launch` | Dipanggil ikon aplikasi: nyalakan maskot / buka CLI karakter aktif | `/usr/local/bin/` |
-| `bin/teman-ngoding-run` | Jalankan `claude` / `agy` / `codex` / `opencode` / `dsh` sebagai root | `/usr/local/bin/` |
-| `bin/teman-ngoding-terminal` | Buka terminal Teman Ngoding (fallback ke `ptyxis` bawaan) | `/usr/local/bin/` |
-| `bin/teman-ngoding-install-cli` | Pasang semua CLI untuk root, versi terbaru (`--update` = naikkan versi, `--check` = cek saja) | `/usr/local/bin/` |
-| `terminal/` | Source Ptyxis 50.1 + pemilih CLI di tab baru, tema & judul per tab; dibangun oleh `install.sh` | `/usr/local/lib/teman-ngoding/terminal/` |
-| `bin/teman-ngoding-switch` | Ganti akun CLI (login via Chrome user, atau API key) | `/usr/local/bin/` |
-| `bin/teman-ngoding-status` | Ambil info akun + limit → `/run/teman-ngoding/status.json` | `/usr/local/bin/` |
-| `lib/open-in-user-chrome` | Buka URL login di Chrome milik user (bukan root) | `/usr/local/lib/teman-ngoding/` |
-| `systemd/` | Service + timer status (tiap 3 menit) | `/etc/systemd/system/` |
-| `polkit/` | Izinkan user menjalankan service status tanpa password | `/etc/polkit-1/rules.d/` |
-| `desktop/`, `icons/` | Launcher aplikasi (klik kanan: pilih CLI) + ikon; nama file = app-id terminal supaya bisa di-pin di dock | `~/.local/share/` |
+| `bin/codedy-accounts` | Dashboard and account picker (GTK4/libadwaita, runs as the user) | `/usr/local/bin/` |
+| `bin/codedy-account` | Root helper: run a CLI as an account, sign in, remove, collect status | `/usr/local/bin/` |
+| `bin/codedy-run` | Started inside a terminal tab: installs a missing CLI, then runs it through `sudo codedy-account` | `/usr/local/bin/` |
+| `bin/codedy-terminal` | Opens the Codedy terminal (falls back to the system `ptyxis`) | `/usr/local/bin/` |
+| `bin/codedy-install-cli` | Installs the CLIs for root at their latest version (`--update`, `--check`) | `/usr/local/bin/` |
+| `terminal/` | Ptyxis 50.1 + CLI/account picker on new tabs, per-tab theme and title; built by `install.sh` | `/usr/local/lib/codedy/terminal/` |
+| `lib/open-in-user-chrome` | Opens sign-in pages in the desktop user's Chrome (not root's) | `/usr/local/lib/codedy/` |
+| `lib/link-user-chrome` | Lets Claude Code (root) find the user's Claude in Chrome extension | `/usr/local/lib/codedy/` |
+| `systemd/` | Status service + timer (every 3 minutes) → `/run/codedy/status.json` | `/etc/systemd/system/` |
+| `polkit/` | Lets the user start the status service without a password | `/etc/polkit-1/rules.d/` |
+| `desktop/`, `icons/` | App launcher (right-click: open a CLI) + icon | `~/.local/share/` |
 
-## Kebutuhan
+The desktop mascot that used to come with this project (as Teman Ngoding) lives on the
+`mascot` branch.
 
-- GNOME Shell 50 (lihat `metadata.json`)
-- `google-chrome`, `python3`, `sudo`
-- Untuk membangun terminal: `meson`, `ninja` dan header GTK4/libadwaita/VTE-GTK4/json-glib
-  (di Ubuntu/Debian `install.sh` memasangnya sendiri lewat `apt-get`). Kalau build gagal,
-  Teman Ngoding memakai `ptyxis` bawaan.
-- CLI AI untuk root: **dipasang otomatis oleh `install.sh` (versi terbaru)** lewat
-  `teman-ngoding-install-cli`, butuh `curl` dan `npm` (di apt dipasang sendiri). Yang sudah ada dilewati.
-  CLI yang belum terpasang juga ditawarkan untuk dipasang saat pertama dibuka. Rinciannya:
-  - [Claude Code](https://claude.com/claude-code) di `/root/.local/bin/claude`
-    (`curl -fsSL https://claude.ai/install.sh | bash -s latest`)
-  - Antigravity CLI (karakter Gemini) di `/root/.local/bin/agy`:
-    `sudo bash -c 'curl -fsSL https://antigravity.google/cli/install.sh | bash'`
-  - Codex CLI: `sudo npm install -g @openai/codex`
-  - OpenCode: `sudo npm install -g opencode-ai`
-  - DeepSeek Harness: `sudo npm install -g @deepseek-ai/dsh@latest`
+## Requirements
 
-## Pasang
+- GNOME (Wayland or X11), `python3` with PyGObject, GTK 4 and libadwaita 1.5+
+- `google-chrome`, `sudo`, `pkexec` (polkit)
+- To build the terminal: `meson`, `ninja` and the GTK4/libadwaita/VTE-GTK4/json-glib headers
+  (`install.sh` installs them with `apt-get` on Ubuntu/Debian). If the build fails Codedy uses
+  the system `ptyxis`.
+- The CLIs for root are **installed by `install.sh` at their latest version** through
+  `codedy-install-cli` (needs `curl` and `npm`; installed through apt when missing). A CLI that
+  is still missing is offered again when you open it:
+  - [Claude Code](https://claude.com/claude-code): `curl -fsSL https://claude.ai/install.sh | bash -s latest`
+  - Antigravity CLI: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  - Codex CLI: `npm install -g @openai/codex`
+  - OpenCode: `npm install -g opencode-ai`
+
+## Install
 
 ```bash
-./install.sh                       # sebagai user desktop (pakai sudo)
-sudo TARGET_USER=yandi ./install.sh   # atau langsung sebagai root
-UPDATE_CLIS=1 ./install.sh         # sekalian naikkan semua CLI ke versi terbaru
-SKIP_CLIS=1 ./install.sh           # jangan pasang CLI apa pun
-sudo teman-ngoding-install-cli --update   # nanti-nanti: update semua CLI saja
+./install.sh                          # as the desktop user (uses sudo)
+sudo TARGET_USER=yandi ./install.sh   # or as root for a given user
+UPDATE_CLIS=1 ./install.sh            # also update every CLI to its latest version
+SKIP_CLIS=1 ./install.sh              # do not install any CLI
+sudo codedy-install-cli --update      # later: update the CLIs only
 ```
 
-Script akan membersihkan Claude Buddy versi lama (kalau ada, posisi maskot dibawa),
-menyalin file user, memasang bagian sistem, menyesuaikan nama user di script
-status/polkit, lalu mengaktifkan ekstensi. Karena UUID ekstensi baru, di Wayland
-biasanya perlu **logout/login sekali** sebelum maskot muncul.
+The installer removes Teman Ngoding / Claude Buddy installs (moving the terminal settings and
+the dock pin over), copies the user files, installs the system parts with the desktop user's
+name filled in, and builds the terminal.
 
-## Login
+## Signing in
 
-Buka kartu **Akun Saya → Ganti Akun** pada karakter yang aktif:
+Use **Add account** (or **Sign In Again…**) in the dashboard, or **Add account…** in the picker.
+A terminal opens with the CLI's own sign-in, whose page opens in your Chrome:
 
-- **Claude**: `claude auth login`
-- **Gemini**: memakai Antigravity CLI (`agy`). Login akun Google, atau API key dari
-  [AI Studio](https://aistudio.google.com/apikey) (disimpan di `/root/.gemini/.env`, plus
-  `"modelProvider": "gemini"` di `/root/.gemini/antigravity-cli/settings.json`).
-  Gemini CLI lama sudah ditolak Google untuk akun pribadi ("This client is no longer supported…").
-- **Codex**: akun ChatGPT (`codex login`) atau OpenAI API key
-- **OpenCode**: `opencode auth login` (pilih provider)
-- **DeepSeek**: API key dari [platform.deepseek.com](https://platform.deepseek.com/api_keys), disimpan sebagai
-  `DEEPSEEK_API_KEY` di `/root/.deepseek/.env`. DeepSeek Harness tidak punya TUI: klik maskot menyalakan
-  `dsh web` di terminal (jangan ditutup selama dipakai) dan membuka Web UI `http://127.0.0.1:3080` di Chrome.
-  Key yang disimpan lewat **Settings → Models** di Web UI lebih diutamakan daripada `.env`.
+- **Claude Code**: `claude auth login`
+- **Antigravity CLI**: sign in with Google. The default account can use an API key from
+  [AI Studio](https://aistudio.google.com/apikey) instead (`/root/.gemini/.env` plus
+  `"modelProvider": "gemini"` in `/root/.gemini/antigravity-cli/settings.json`).
+- **Codex CLI**: a ChatGPT account (`codex login`) or an OpenAI API key
+- **OpenCode**: `opencode auth login` (choose the providers)
 
-## Mengembangkan
+## Security
 
-Setelah mengubah `buddy.js`, salin ke folder ekstensi lalu muat ulang tanpa logout:
-
-```bash
-cp extension/teman-ngoding@yandi/* ~/.local/share/gnome-shell/extensions/teman-ngoding@yandi/
-gnome-extensions disable teman-ngoding@yandi && gnome-extensions enable teman-ngoding@yandi
-```
-
-`extension.js` menyalin `buddy.js` ke nama unik di `$XDG_RUNTIME_DIR` sebelum di-import,
-jadi versi baru langsung terpakai.
-
-Karakter baru cukup ditambahkan ke `CHARACTERS` di `buddy.js` (warna badan, hiasan
-kepala, kalimat khas), lalu ke `case` di `bin/teman-ngoding-run`,
-`bin/teman-ngoding-launch`, dan `bin/teman-ngoding-switch`.
-
-## Catatan keamanan
-
-`teman-ngoding-status` membaca token OAuth / API key CLI untuk mengecek akun & limit,
-tapi token **tidak** ditulis ke file output. Jangan pernah commit `.credentials.json`,
-`.claude.json`, `oauth_creds.json`, `auth.json`, atau `.env` ke repo ini.
+`codedy-account` reads OAuth tokens and API keys (as root) to read account info and usage;
+tokens are never written to its output. Never commit `.credentials.json`, `.claude.json`,
+`oauth_creds.json`, `auth.json` or `.env`.

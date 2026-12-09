@@ -1,0 +1,633 @@
+#!/usr/bin/env python3
+"""Codedy accounts: the dashboard and the account picker.
+
+    codedy-accounts                      dashboard: every CLI, its accounts and their usage
+    codedy-accounts --pick CLI           pick an account, then open CLI in a Codedy terminal
+    codedy-accounts --pick CLI --print   pick an account and print its id (used by the terminal's
+                                         new-tab menu); prints nothing when closed
+
+Runs as the desktop user. Account data comes from /run/codedy/status.json, written by
+`codedy-account status` (root, codedy-status.timer). Signing in runs in a Codedy terminal
+(it needs sudo); removing an account goes through pkexec. Names given to accounts and the
+last account used per CLI are kept in ~/.config/codedy/accounts.json.
+"""
+
+import json
+import os
+import sys
+import time
+
+import gi
+
+gi.require_version('Gtk', '4.0')
+gi.require_version('Adw', '1')
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+APP_ID = 'io.github.yandyrohman.Codedy.Accounts'
+STATUS_FILE = '/run/codedy/status.json'
+STATUS_UNIT = 'codedy-status.service'
+RUN = '/usr/local/bin/codedy-run'
+TERMINAL = '/usr/local/bin/codedy-terminal'
+ACCOUNT_HELPER = '/usr/local/bin/codedy-account'
+PREFS_FILE = os.path.join(GLib.get_user_config_dir(), 'codedy', 'accounts.json')
+
+CLIS = [
+    ('claude', 'Claude Code'),
+    ('gemini', 'Antigravity CLI'),
+    ('codex', 'Codex CLI'),
+    ('opencode', 'OpenCode'),
+]
+CLI_NAMES = dict(CLIS)
+NO_USAGE = {
+    'gemini': 'Antigravity does not report usage limits',
+    'opencode': 'Usage depends on the provider; OpenCode does not report it',
+}
+
+CSS = """
+.codedy-usage-label { font-size: 0.85em; }
+.codedy-usage-value { font-size: 0.85em; font-feature-settings: "tnum"; }
+levelbar.codedy-usage trough { min-height: 6px; }
+levelbar.codedy-usage block.filled.ok { background-color: @accent_bg_color; }
+levelbar.codedy-usage block.filled.warn { background-color: @warning_bg_color; }
+levelbar.codedy-usage block.filled.crit { background-color: @error_bg_color; }
+.codedy-tag { font-size: 0.75em; font-weight: bold; padding: 1px 6px; border-radius: 9px;
+              background-color: alpha(@accent_bg_color, 0.18); color: @accent_color; }
+"""
+
+
+# ---- data ----
+
+def load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def load_prefs():
+    prefs = load_json(PREFS_FILE) or {}
+    prefs.setdefault('labels', {})
+    prefs.setdefault('last', {})
+    return prefs
+
+
+def save_prefs(prefs):
+    os.makedirs(os.path.dirname(PREFS_FILE), exist_ok=True)
+    tmp = PREFS_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(prefs, f, indent=2)
+    os.replace(tmp, PREFS_FILE)
+
+
+def load_status():
+    status = load_json(STATUS_FILE)
+    if not isinstance(status, dict) or 'clis' not in status:
+        return None
+    return status
+
+
+def fallback_cli(cli):
+    return {'name': CLI_NAMES[cli], 'installed': True,
+            'accounts': [{'id': 'default', 'signed_in': None}]}
+
+
+def account_title(cli, account, prefs):
+    label = prefs['labels'].get(f'{cli}/{account["id"]}')
+    if label:
+        return label
+    for key in ('email', 'name'):
+        if account.get(key):
+            return account[key]
+    if account['id'] == 'default':
+        return 'Default account'
+    return f'Account {account["id"]}'
+
+
+def account_subtitle(cli, account, prefs, installed=True):
+    if not installed:
+        return 'Not installed yet; it is installed when you open it'
+    if account.get('signed_in') is None:
+        return 'Loading…'
+    if not account.get('signed_in'):
+        return 'Not signed in'
+    parts = []
+    if account.get('plan'):
+        parts.append(str(account['plan']).replace('_', ' ').title())
+    if account.get('auth') and account.get('auth') not in parts:
+        parts.append(account['auth'])
+    title = account_title(cli, account, prefs)
+    if account.get('email') and account['email'] != title:
+        parts.append(account['email'])
+    if account.get('note'):
+        parts.append(account['note'])
+    return ' · '.join(parts) or 'Signed in'
+
+
+def duration(seconds):
+    seconds = max(0, int(seconds))
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes = rest // 60
+    if days:
+        return f'{days}d {hours}h'
+    if hours:
+        return f'{hours}h {minutes}m'
+    return f'{max(minutes, 1)}m'
+
+
+def ago(timestamp):
+    if not timestamp:
+        return 'never'
+    seconds = time.time() - timestamp
+    if seconds < 60:
+        return 'just now'
+    return f'{duration(seconds)} ago'
+
+
+# ---- processes ----
+
+def spawn(argv):
+    try:
+        Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+        return True
+    except GLib.Error as e:
+        print(f'codedy-accounts: could not run {argv[0]}: {e.message}', file=sys.stderr)
+        return False
+
+
+def open_cli(cli, account_id, prefs):
+    prefs['last'][cli] = account_id
+    save_prefs(prefs)
+    return spawn([TERMINAL, '--new-window', f'--title={CLI_NAMES[cli]}',
+                  '-x', f'{RUN} {cli} --account {account_id}'])
+
+
+def sign_in(cli, account_id, then_run=False):
+    title = f'Add a {CLI_NAMES[cli]} account' if account_id == 'new' else f'Sign in to {CLI_NAMES[cli]}'
+    command = f'{RUN} {cli} --login {account_id}' + (' --then-run' if then_run else '')
+    return spawn([TERMINAL, '--new-window', f'--title={title}', '-x', command])
+
+
+def install_cli(cli):
+    return spawn([TERMINAL, '--new-window', f'--title=Install {CLI_NAMES[cli]}',
+                  '-x', f'sudo /usr/local/bin/codedy-install-cli {cli}'])
+
+
+# ---- widgets ----
+
+def usage_box(cli, account, compact=False):
+    """One bar per limit window (5-hour, weekly, ...) with its reset time."""
+    windows = account.get('usage') or []
+    box = Gtk.Grid(column_spacing=10, row_spacing=4, margin_top=6)
+    if not windows:
+        if account.get('signed_in') and not compact and cli in NO_USAGE:
+            label = Gtk.Label(label=NO_USAGE[cli], xalign=0, css_classes=['dim-label', 'caption'])
+            box.attach(label, 0, 0, 3, 1)
+            return box
+        return None
+    now = time.time()
+    for row, window in enumerate(windows):
+        percent = float(window.get('percent') or 0)
+        resets = window.get('resets_at')
+        if resets and resets <= now:
+            percent, detail = 0.0, 'reset'
+        elif resets:
+            detail = f'resets in {duration(resets - now)}'
+        else:
+            detail = ''
+        name = Gtk.Label(label=window.get('label') or 'Limit', xalign=0, width_chars=8,
+                         css_classes=['codedy-usage-label', 'dim-label'])
+        bar = Gtk.LevelBar(min_value=0, max_value=100, value=min(percent, 100), hexpand=True,
+                           valign=Gtk.Align.CENTER, css_classes=['codedy-usage'])
+        for offset in ('low', 'high', 'full'):
+            bar.remove_offset_value(offset)
+        bar.add_offset_value('ok', 75)
+        bar.add_offset_value('warn', 90)
+        bar.add_offset_value('crit', 100)
+        text = f'{percent:.0f}%' + (f' · {detail}' if detail else '')
+        value = Gtk.Label(label=text, xalign=1, width_chars=18, css_classes=['codedy-usage-value'])
+        box.attach(name, 0, row, 1, 1)
+        box.attach(bar, 1, row, 1, 1)
+        box.attach(value, 2, row, 1, 1)
+    usage_at = account.get('usage_at')
+    if usage_at and now - usage_at > 15 * 60 and not compact:
+        stale = Gtk.Label(label=f'Last measured {ago(usage_at)}', xalign=0,
+                          css_classes=['dim-label', 'caption'])
+        box.attach(stale, 0, len(windows), 3, 1)
+    return box
+
+
+def account_row(cli, account, prefs, installed=True, last=False, compact=False):
+    """A list row: avatar, name, plan/email and the usage bars."""
+    row = Gtk.ListBoxRow(activatable=True)
+    outer = Gtk.Box(spacing=12, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
+    title = account_title(cli, account, prefs)
+    avatar = Adw.Avatar(size=40, text=title, show_initials=True, valign=Gtk.Align.START)
+    outer.append(avatar)
+
+    text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
+    heading = Gtk.Box(spacing=8)
+    name = Gtk.Label(label=title, xalign=0, ellipsize=3, css_classes=['heading'])
+    heading.append(name)
+    if last:
+        heading.append(Gtk.Label(label='Last used', css_classes=['codedy-tag'], valign=Gtk.Align.CENTER))
+    text.append(heading)
+    subtitle = Gtk.Label(label=account_subtitle(cli, account, prefs, installed), xalign=0,
+                         wrap=True, css_classes=['dim-label', 'caption'])
+    text.append(subtitle)
+    usage = usage_box(cli, account, compact)
+    if usage:
+        text.append(usage)
+    outer.append(text)
+    row.set_child(outer)
+    row.outer = outer
+    return row
+
+
+def action_row(label, icon):
+    row = Gtk.ListBoxRow(activatable=True)
+    box = Gtk.Box(spacing=12, margin_top=12, margin_bottom=12, margin_start=12, margin_end=12)
+    box.append(Gtk.Image(icon_name=icon))
+    box.append(Gtk.Label(label=label, xalign=0, hexpand=True))
+    row.set_child(box)
+    return row
+
+
+class StatusWatcher:
+    """Reloads when status.json changes and asks the root service for fresh data."""
+
+    def __init__(self, on_change):
+        self.on_change = on_change
+        self.refreshing = False
+        self.pending = 0
+        directory = Gio.File.new_for_path(os.path.dirname(STATUS_FILE))
+        try:
+            self.monitor = directory.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.monitor.connect('changed', self._changed)
+        except GLib.Error:
+            self.monitor = None
+        # /run/codedy may not exist yet: poll as a fallback
+        GLib.timeout_add_seconds(30, self._poll)
+
+    def _changed(self, _monitor, file, other, _event):
+        names = {f.get_basename() for f in (file, other) if f}
+        if 'status.json' in names and not self.pending:
+            self.pending = GLib.timeout_add(150, self._emit)
+
+    def _emit(self):
+        self.pending = 0
+        self.on_change()
+        return GLib.SOURCE_REMOVE
+
+    def _poll(self):
+        self.on_change()
+        return GLib.SOURCE_CONTINUE
+
+    def refresh(self, done=None):
+        if self.refreshing:
+            return
+        self.refreshing = True
+        try:
+            proc = Gio.Subprocess.new(['systemctl', 'start', STATUS_UNIT],
+                                      Gio.SubprocessFlags.STDERR_SILENCE)
+        except GLib.Error:
+            self.refreshing = False
+            return
+
+        def finished(p, result):
+            try:
+                p.wait_finish(result)
+            except GLib.Error:
+                pass
+            self.refreshing = False
+            self.on_change()
+            if done:
+                done()
+
+        proc.wait_async(None, finished)
+
+
+# ---- dashboard ----
+
+class Dashboard(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Codedy', default_width=760, default_height=720)
+        self.prefs = load_prefs()
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        self.refresh_button = Gtk.Button(icon_name='view-refresh-symbolic',
+                                         tooltip_text='Refresh accounts and usage')
+        self.refresh_button.connect('clicked', lambda *_: self.refresh())
+        header.pack_start(self.refresh_button)
+        view.add_top_bar(header)
+        self.page = None
+        self.updated = Gtk.Label(css_classes=['dim-label', 'caption'], margin_top=6, margin_bottom=8)
+        bottom = Gtk.Box(halign=Gtk.Align.CENTER)
+        bottom.append(self.updated)
+        view.add_bottom_bar(bottom)
+        self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        view.set_content(self.content)
+        self.toasts.set_child(view)
+        self.set_content(self.toasts)
+        self.watcher = StatusWatcher(self.reload)
+        self.reload()
+        self.refresh()
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+
+    def refresh(self):
+        self.refresh_button.set_sensitive(False)
+        self.watcher.refresh(lambda: self.refresh_button.set_sensitive(True))
+
+    def reload(self):
+        self.prefs = load_prefs()
+        status = load_status()
+        page = Adw.PreferencesPage()
+        page.set_description('Accounts the AI CLIs use when Codedy opens them as root. '
+                             'Opening a CLI always asks which account to use.')
+        clis = (status or {}).get('clis') or {}
+        for cli, name in CLIS:
+            page.add(self.cli_group(cli, clis.get(cli) or fallback_cli(cli)))
+        if self.page:
+            self.content.remove(self.page)
+        self.page = page
+        page.set_vexpand(True)
+        self.content.append(page)
+        when = (status or {}).get('updated_at')
+        self.updated.set_label(f'Usage updated {ago(when)} · refreshes every 3 minutes'
+                               if when else 'Collecting account info…')
+
+    def cli_group(self, cli, entry):
+        group = Adw.PreferencesGroup(title=entry.get('name') or CLI_NAMES[cli])
+        installed = entry.get('installed', True)
+        accounts = entry.get('accounts') or []
+        if not installed:
+            group.set_description('Not installed')
+            button = Gtk.Button(label='Install', valign=Gtk.Align.CENTER, css_classes=['pill'])
+            button.connect('clicked', lambda *_: install_cli(cli))
+            group.set_header_suffix(button)
+            return group
+        bits = []
+        if entry.get('version'):
+            bits.append(f'Version {entry["version"]}')
+        signed = sum(1 for a in accounts if a.get('signed_in'))
+        bits.append(f'{signed} signed-in account' + ('' if signed == 1 else 's'))
+        group.set_description(' · '.join(bits))
+        add = Gtk.Button(valign=Gtk.Align.CENTER, css_classes=['flat'])
+        add.set_child(Adw.ButtonContent(icon_name='list-add-symbolic', label='Add account'))
+        add.connect('clicked', lambda *_: sign_in(cli, 'new'))
+        group.set_header_suffix(add)
+        last = self.prefs['last'].get(cli)
+        for account in accounts:
+            row = account_row(cli, account, self.prefs, last=account['id'] == last)
+            open_button = Gtk.Button(label='Open', valign=Gtk.Align.CENTER, css_classes=['suggested-action'])
+            open_button.connect('clicked', lambda _b, a=account: self.open(cli, a))
+            row.outer.append(open_button)
+            row.outer.append(self.account_menu(cli, account))
+            row.connect('activate', lambda _r, a=account: self.open(cli, a))
+            group.add(row)
+        return group
+
+    def open(self, cli, account):
+        if open_cli(cli, account['id'], self.prefs):
+            self.toast(f'Opening {CLI_NAMES[cli]}…')
+
+    def account_menu(self, cli, account):
+        actions = Gio.SimpleActionGroup()
+        for name, callback in (('rename', self.rename), ('signin', self.sign_in_again),
+                               ('remove', self.remove)):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', lambda _a, _p, cb=callback: cb(cli, account))
+            actions.add_action(action)
+        menu = Gio.Menu()
+        menu.append('Rename…', 'acct.rename')
+        menu.append('Sign In Again…', 'acct.signin')
+        menu.append('Sign Out…' if account['id'] == 'default' else 'Remove…', 'acct.remove')
+        button = Gtk.MenuButton(icon_name='view-more-symbolic', menu_model=menu,
+                                valign=Gtk.Align.CENTER, css_classes=['flat'],
+                                tooltip_text='More')
+        button.insert_action_group('acct', actions)
+        return button
+
+    def rename(self, cli, account):
+        key = f'{cli}/{account["id"]}'
+        dialog = Adw.AlertDialog(heading='Rename Account',
+                                 body='Shown in Codedy only. Leave it empty to use the email again.')
+        entry = Gtk.Entry(text=self.prefs['labels'].get(key, ''), activates_default=True,
+                          placeholder_text=account.get('email') or 'Account name')
+        dialog.set_extra_child(entry)
+        dialog.add_response('cancel', 'Cancel')
+        dialog.add_response('save', 'Save')
+        dialog.set_response_appearance('save', Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response('save')
+
+        def done(_d, response):
+            if response != 'save':
+                return
+            prefs = load_prefs()
+            text = entry.get_text().strip()
+            if text:
+                prefs['labels'][key] = text
+            else:
+                prefs['labels'].pop(key, None)
+            save_prefs(prefs)
+            self.reload()
+
+        dialog.connect('response', done)
+        dialog.present(self)
+
+    def sign_in_again(self, cli, account):
+        sign_in(cli, account['id'])
+
+    def remove(self, cli, account):
+        default = account['id'] == 'default'
+        title = account_title(cli, account, self.prefs)
+        if default:
+            heading, body, verb = 'Sign Out?', (f'{CLI_NAMES[cli]} signs out of {title}. '
+                                                'Settings and history stay.'), 'Sign Out'
+        else:
+            heading, body, verb = 'Remove Account?', (f'{title} is removed from {CLI_NAMES[cli]} '
+                                                      'in Codedy, with its sign-in and history.'), 'Remove'
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+        dialog.add_response('cancel', 'Cancel')
+        dialog.add_response('remove', verb)
+        dialog.set_response_appearance('remove', Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_close_response('cancel')
+
+        def done(_d, response):
+            if response != 'remove':
+                return
+            try:
+                proc = Gio.Subprocess.new(['pkexec', ACCOUNT_HELPER, 'remove', cli, account['id']],
+                                          Gio.SubprocessFlags.STDERR_PIPE)
+            except GLib.Error as e:
+                self.toast(f'Could not remove: {e.message}')
+                return
+
+            def finished(p, result):
+                ok, _out, err = p.communicate_utf8_finish(result)
+                if p.get_exit_status() == 0:
+                    prefs = load_prefs()
+                    prefs['labels'].pop(f'{cli}/{account["id"]}', None)
+                    if prefs['last'].get(cli) == account['id']:
+                        prefs['last'].pop(cli)
+                    save_prefs(prefs)
+                    self.toast('Signed out' if default else 'Account removed')
+                elif p.get_exit_status() not in (126, 127):   # 126/127: password dialog dismissed
+                    self.toast(f'Could not remove: {(err or "").strip() or "error"}')
+                self.reload()
+
+            proc.communicate_utf8_async(None, None, finished)
+
+        dialog.connect('response', done)
+        dialog.present(self)
+
+
+# ---- picker ----
+
+class Picker(Adw.ApplicationWindow):
+    def __init__(self, app, cli, print_only):
+        super().__init__(application=app, title=f'Open {CLI_NAMES[cli]}', default_width=520,
+                         default_height=-1, resizable=False)
+        self.cli = cli
+        self.print_only = print_only
+        self.prefs = load_prefs()
+        self.chosen = False
+
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        manage = Gtk.Button(icon_name='system-users-symbolic', tooltip_text='Manage accounts')
+        manage.connect('clicked', lambda *_: spawn([sys.argv[0]]))
+        header.pack_end(manage)
+        view.add_top_bar(header)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=6,
+                            margin_bottom=18, margin_start=18, margin_end=18)
+        view.set_content(self.body)
+        self.set_content(view)
+        self.list = None
+
+        keys = Gtk.EventControllerKey()
+        keys.connect('key-pressed', self._key)
+        self.add_controller(keys)
+
+        self.watcher = StatusWatcher(self.reload)
+        self.reload()
+        self.watcher.refresh()
+
+    def _key(self, _c, keyval, _code, _state):
+        from gi.repository import Gdk
+        if keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        return False
+
+    def reload(self):
+        if self.chosen:
+            return
+        status = load_status()
+        entry = ((status or {}).get('clis') or {}).get(self.cli) or fallback_cli(self.cli)
+        installed = entry.get('installed', True)
+        accounts = entry.get('accounts') or fallback_cli(self.cli)['accounts']
+        focused = self.list.get_focus_child() if self.list else None
+        focused_id = getattr(focused, 'account_id', None)
+
+        child = self.body.get_first_child()
+        while child:
+            self.body.remove(child)
+            child = self.body.get_first_child()
+
+        self.body.append(Gtk.Label(label='Which account should it use?', xalign=0,
+                                   css_classes=['dim-label']))
+        self.list = Gtk.ListBox(css_classes=['boxed-list'], selection_mode=Gtk.SelectionMode.NONE)
+        last = self.prefs['last'].get(self.cli)
+        if last not in {a['id'] for a in accounts}:
+            last = accounts[0]['id'] if accounts else None
+        target = None
+        for account in accounts:
+            row = account_row(self.cli, account, self.prefs, installed=installed,
+                              last=account['id'] == self.prefs['last'].get(self.cli), compact=True)
+            row.outer.append(Gtk.Image(icon_name='go-next-symbolic', valign=Gtk.Align.CENTER))
+            row.account_id = account['id']
+            self.list.append(row)
+            if account['id'] == (focused_id or last):
+                target = row
+        add = action_row('Add account…', 'list-add-symbolic')
+        add.account_id = 'new'
+        self.list.append(add)
+        self.list.connect('row-activated', lambda _l, row: self.choose(row.account_id))
+        self.body.append(self.list)
+
+        when = (status or {}).get('updated_at')
+        self.body.append(Gtk.Label(label=f'Usage updated {ago(when)}' if when else 'Collecting usage…',
+                                   xalign=0, css_classes=['dim-label', 'caption']))
+        if target:
+            GLib.idle_add(lambda: target.grab_focus() and False)
+
+    def choose(self, account_id):
+        if self.chosen:
+            return
+        self.chosen = True
+        if self.print_only:
+            if account_id != 'new':
+                self.prefs['last'][self.cli] = account_id
+                save_prefs(self.prefs)
+            print(account_id, flush=True)
+        elif account_id == 'new':
+            sign_in(self.cli, 'new', then_run=True)
+        else:
+            open_cli(self.cli, account_id, self.prefs)
+        self.close()
+
+
+class App(Adw.Application):
+    def __init__(self, pick, print_only):
+        flags = Gio.ApplicationFlags.NON_UNIQUE if pick else Gio.ApplicationFlags.DEFAULT_FLAGS
+        super().__init__(application_id=APP_ID, flags=flags)
+        self.pick = pick
+        self.print_only = print_only
+        self.picked = False
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        from gi.repository import Gdk
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def do_activate(self):
+        window = self.get_active_window()
+        if window is None:
+            window = Picker(self, self.pick, self.print_only) if self.pick else Dashboard(self)
+        window.present()
+
+
+def main(argv):
+    pick = None
+    print_only = False
+    args = list(argv[1:])
+    while args:
+        arg = args.pop(0)
+        if arg == '--pick' and args:
+            pick = args.pop(0)
+        elif arg == '--print':
+            print_only = True
+        elif arg in ('-h', '--help'):
+            print(__doc__.strip())
+            return 0
+        else:
+            print(f'Unknown argument: {arg}', file=sys.stderr)
+            return 2
+    if pick is not None and pick not in CLI_NAMES:
+        print(f'Unknown CLI: {pick}', file=sys.stderr)
+        return 2
+    app = App(pick, print_only)
+    app.run([argv[0]])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

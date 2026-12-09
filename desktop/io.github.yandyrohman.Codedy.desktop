@@ -1,0 +1,33 @@
+[Desktop Entry]
+Type=Application
+Name=Codedy
+GenericName=AI coding CLIs (root)
+Comment=Open Claude Code, Antigravity CLI, Codex or OpenCode as root with the account you pick
+Exec=/usr/local/bin/codedy-accounts
+Icon=codedy
+Terminal=false
+Categories=Development;
+Keywords=claude;gemini;antigravity;agy;codex;opencode;ai;cli;terminal;sudo;root;accounts;
+StartupNotify=false
+StartupWMClass=io.github.yandyrohman.Codedy
+Actions=claude;gemini;codex;opencode;accounts;
+
+[Desktop Action claude]
+Name=Open Claude Code
+Exec=/usr/local/bin/codedy-accounts --pick claude
+
+[Desktop Action gemini]
+Name=Open Antigravity CLI
+Exec=/usr/local/bin/codedy-accounts --pick gemini
+
+[Desktop Action codex]
+Name=Open Codex CLI
+Exec=/usr/local/bin/codedy-accounts --pick codex
+
+[Desktop Action opencode]
+Name=Open OpenCode
+Exec=/usr/local/bin/codedy-accounts --pick opencode
+
+[Desktop Action accounts]
+Name=Accounts
+Exec=/usr/local/bin/codedy-accounts

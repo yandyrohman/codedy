@@ -1,15 +1,15 @@
 #!/bin/bash
-# Dipanggil (sebagai root) oleh teman-ngoding-run sebelum Claude Code jalan.
-# Claude Code mendeteksi ekstensi "Claude in Chrome" dari profil browser di $HOME (= /root),
-# padahal Chrome dan ekstensinya milik user desktop. Script ini menautkan folder ekstensi
-# dari profil user ke profil root supaya Claude menganggap ekstensinya terpasang.
-# Koneksinya sendiri lewat bridge claude.ai (akun yang sama), jadi cukup tautan ini.
-user="${TEMAN_NGODING_USER:-yandi}"
+# Run as root by codedy-account before Claude Code starts.
+# Claude Code looks for the "Claude in Chrome" extension in the browser profiles under
+# $HOME (= /root), but Chrome and the extension belong to the desktop user. This links the
+# extension folder from the user's profile into root's so Claude sees it as installed.
+# The connection itself goes through the claude.ai bridge (same account), so a link is enough.
+user="${CODEDY_USER:-yandi}"
 home="$(getent passwd "$user" | cut -d: -f6)"
 [ -n "$home" ] && [ "$home" != /root ] || exit 0
 
 ext_id=fcoeoabgfenejglbffodgkkbkcdhcgfn
-# Daftar folder browser yang diperiksa Claude Code di Linux
+# Browser folders Claude Code checks on Linux
 for dir in google-chrome chromium BraveSoftware/Brave-Browser microsoft-edge vivaldi opera; do
     for src in "$home/.config/$dir"/{Default,Profile\ *}/Extensions/"$ext_id"; do
         [ -d "$src" ] || continue
@@ -21,8 +21,8 @@ for dir in google-chrome chromium BraveSoftware/Brave-Browser microsoft-edge viv
     done
 done
 
-# Jalur lama (native messaging): native host berjalan sebagai user dan membuat socket di
-# /tmp/claude-mcp-browser-bridge-<user>, sedangkan Claude root mencarinya di ...-root.
+# Older path (native messaging): the native host runs as the user and creates its socket at
+# /tmp/claude-mcp-browser-bridge-<user>, while Claude as root looks for ...-root.
 bridge=/tmp/claude-mcp-browser-bridge-root
 if [ ! -e "$bridge" ] && [ ! -L "$bridge" ]; then
     ln -s "/tmp/claude-mcp-browser-bridge-$user" "$bridge"

@@ -890,7 +890,7 @@ ptyxis_tab_update_palette (PtyxisTab *self)
 
   g_assert (PTYXIS_IS_TAB (self));
 
-  /* Teman Ngoding: a session palette (per window) wins over the profile
+  /* Codedy: a session palette (per window) wins over the profile
    * palette, so changing one window never recolors another.
    */
   if (self->palette_override != NULL)
@@ -2664,7 +2664,7 @@ ptyxis_tab_get_style_override (PtyxisTab *self)
  * @self: a #PtyxisTab
  * @style: (nullable): "default", "force-light" or "force-dark"
  *
- * Teman Ngoding: light/dark for this tab only, never the app-wide setting.
+ * Codedy: light/dark for this tab only, never the app-wide setting.
  */
 void
 ptyxis_tab_set_style_override (PtyxisTab  *self,

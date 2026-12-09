@@ -1,4 +1,4 @@
-# Jangan sampai kredensial ikut ter-commit
+# Keep credentials out of the repo
 .credentials.json
 .claude.json
 status.json

@@ -1,0 +1,79 @@
+#!/bin/bash
+# Run an AI CLI as root, signed in as one of its Codedy accounts:
+#   codedy-run CLI [--account ID] [ARGS...]      CLI = claude | gemini | codex | opencode
+#   codedy-run CLI --login ID|new [--then-run]   sign in (new = add an account)
+# The terminal tabs and the Codedy account picker start CLIs through this script.
+# Sign-in pages opened by a CLI go to the desktop user's Chrome (lib/open-in-user-chrome).
+
+cli="${1:-claude}"
+shift
+account=default
+login=
+then_run=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --account) account="$2"; shift 2 ;;
+        --login) login="$2"; shift 2 ;;
+        --then-run) then_run=--then-run; shift ;;
+        *) break ;;
+    esac
+done
+
+case "$cli" in
+    claude) name="Claude Code" ;;
+    gemini) name="Antigravity CLI" ;;
+    codex) name="Codex CLI" ;;
+    opencode) name="OpenCode" ;;
+    *) echo "Unknown CLI: $cli" >&2; exit 2 ;;
+esac
+
+cd "$HOME" 2>/dev/null || cd /
+
+# "new" from the account picker = add an account, then open the CLI with it
+if [ "$account" = new ]; then
+    login=new
+    then_run=--then-run
+fi
+
+pause() {
+    echo
+    read -rp "$1 Press Enter to close..."
+}
+
+# Not installed yet (e.g. skipped during install): offer the latest version
+if ! sudo /usr/local/bin/codedy-install-cli --check "$cli"; then
+    echo "📦 $name is not installed."
+    read -rp "Install it now (latest version)? [Y/n] " answer
+    case "$answer" in
+        [nN]*) exit 0 ;;
+    esac
+    if ! sudo /usr/local/bin/codedy-install-cli "$cli"; then
+        pause "Could not install $name."
+        exit 1
+    fi
+    echo
+fi
+
+as_root() {
+    sudo env \
+        CODEDY_USER="$USER" \
+        WAYLAND_DISPLAY="$WAYLAND_DISPLAY" DISPLAY="$DISPLAY" \
+        TERM="${TERM:-xterm-256color}" COLORTERM="${COLORTERM:-truecolor}" \
+        LANG="${LANG:-C.UTF-8}" \
+        /usr/local/bin/codedy-account "$@"
+}
+
+if [ -n "$login" ]; then
+    as_root login "$cli" "$login" $then_run
+    status=$?
+    if [ -z "$then_run" ] || [ "$status" -ne 0 ]; then
+        pause ""
+    fi
+    exit "$status"
+fi
+
+as_root exec "$cli" "$account" -- "$@"
+status=$?
+if [ "$status" -ne 0 ]; then
+    pause "$name exited with code $status."
+fi

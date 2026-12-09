@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Codedy Accounts
+Comment=Manage the accounts of the AI CLIs Codedy runs
+Exec=/usr/local/bin/codedy-accounts
+Icon=codedy
+Terminal=false
+NoDisplay=true
+StartupNotify=false

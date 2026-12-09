@@ -1,9 +1,9 @@
 #!/bin/bash
-# Dipanggil (sebagai root) oleh CLI (claude, gemini, codex, opencode, dsh) untuk membuka URL login.
-# Membuka URL di Chrome milik user desktop, bukan sebagai root.
-# Juga dipasang sebagai `google-chrome` di PATH CLI: Claude in Chrome membuka tab lewat perintah itu.
+# Run as root by the CLIs (claude, agy, codex, opencode) to open a sign-in page.
+# Opens the URL in the desktop user's Chrome instead of as root.
+# Also installed as `google-chrome` on the CLIs' PATH: Claude in Chrome opens tabs that way.
 url="$1"
-user="${TEMAN_NGODING_USER:-yandi}"
+user="${CODEDY_USER:-yandi}"
 uid="$(id -u "$user")"
 exec runuser -u "$user" -- env \
     XDG_RUNTIME_DIR="/run/user/$uid" \

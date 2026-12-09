@@ -1,0 +1,107 @@
+#!/bin/bash
+# Install the AI CLIs for root, always the latest version:
+#   codedy-install-cli [--update] [--check] [claude|gemini|codex|opencode|all]...
+# No CLI named = all of them.
+#   (default)  install the ones that are missing
+#   --update   reinstall the chosen ones at the latest version
+#   --check    install nothing; exit 0 when every chosen CLI is installed
+# Called by install.sh (first install) and codedy-run (CLI missing when opened).
+set -u
+
+[ "$(id -u)" -eq 0 ] || exec sudo "$0" "$@"
+
+export HOME=/root
+export PATH="/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+ALL=(claude gemini codex opencode)
+
+mode=missing
+agents=()
+for arg in "$@"; do
+    case "$arg" in
+        --update) mode=update ;;
+        --check) mode=check ;;
+        all) agents+=("${ALL[@]}") ;;
+        claude|gemini|codex|opencode) agents+=("$arg") ;;
+        *) echo "Unknown: $arg" >&2; exit 2 ;;
+    esac
+done
+[ ${#agents[@]} -eq 0 ] && agents=("${ALL[@]}")
+
+name_of() {
+    case "$1" in
+        claude) echo "Claude Code" ;;
+        gemini) echo "Antigravity CLI" ;;
+        codex) echo "Codex CLI" ;;
+        opencode) echo "OpenCode" ;;
+    esac
+}
+
+# Same locations codedy-account runs
+installed() {
+    case "$1" in
+        claude) [ -x /root/.local/bin/claude ] ;;
+        gemini) [ -x /root/.local/bin/agy ] ;;
+        codex) command -v codex >/dev/null ;;
+        opencode) command -v opencode >/dev/null ;;
+    esac
+}
+
+if [ "$mode" = check ]; then
+    for agent in "${agents[@]}"; do
+        installed "$agent" || exit 1
+    done
+    exit 0
+fi
+
+apt_install() {
+    command -v apt-get >/dev/null || return 1
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+}
+
+need_curl() {
+    command -v curl >/dev/null || apt_install curl ca-certificates || {
+        echo "   curl is missing and could not be installed automatically." >&2
+        return 1
+    }
+}
+
+need_npm() {
+    command -v npm >/dev/null || apt_install nodejs npm || {
+        echo "   npm (Node.js) is missing and could not be installed automatically." >&2
+        return 1
+    }
+}
+
+install_agent() {
+    case "$1" in
+        # "latest" = newest release (the stable channel lags about a week behind)
+        claude) need_curl && curl -fsSL https://claude.ai/install.sh | CLAUDE_INSTALL_ALLOW_SUDO=1 bash -s latest ;;
+        gemini) need_curl && curl -fsSL https://antigravity.google/cli/install.sh | bash ;;
+        codex) need_npm && npm install -g @openai/codex@latest ;;
+        opencode) need_npm && npm install -g opencode-ai@latest ;;
+    esac
+}
+
+failed=()
+for agent in "${agents[@]}"; do
+    name="$(name_of "$agent")"
+    if [ "$mode" = missing ] && installed "$agent"; then
+        echo "   ✓ $name is already installed"
+        continue
+    fi
+    echo "   → Installing $name (latest version)…"
+    if install_agent "$agent" && installed "$agent"; then
+        echo "   ✓ $name installed"
+    else
+        echo "   ✗ $name failed to install" >&2
+        failed+=("$name")
+    fi
+done
+
+# Refresh account info in Codedy
+systemctl start --no-block codedy-status.service 2>/dev/null || true
+
+if [ ${#failed[@]} -gt 0 ]; then
+    echo "   Failed: ${failed[*]}. Try again later: sudo codedy-install-cli" >&2
+    exit 1
+fi

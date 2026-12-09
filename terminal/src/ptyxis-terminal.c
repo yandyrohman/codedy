@@ -119,7 +119,7 @@ ptyxis_terminal_update_colors (PtyxisTerminal *self)
   style_manager = adw_style_manager_get_default ();
   dark = adw_style_manager_get_dark (style_manager);
 
-  /* Teman Ngoding: each tab may force light/dark for itself */
+  /* Codedy: each tab may force light/dark for itself */
   if ((tab = gtk_widget_get_ancestor (GTK_WIDGET (self), PTYXIS_TYPE_TAB)))
     dark = ptyxis_tab_get_dark (PTYXIS_TAB (tab));
 

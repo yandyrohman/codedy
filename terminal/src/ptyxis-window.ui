@@ -420,7 +420,7 @@
                             <child>
                               <object class="GtkMenuButton" id="new_terminal_button">
                                 <property name="icon-name">tab-new-symbolic</property>
-                                <property name="tooltip-text">Tab Baru (pilih CLI)</property>
+                                <property name="tooltip-text">New Tab (choose a CLI)</property>
                                 <property name="menu-model">new_cli_menu</property>
                                 <property name="focus-on-click">false</property>
                               </object>
@@ -756,20 +756,25 @@
     <section>
       <item>
         <attribute name="id">session-palette</attribute>
-        <attribute name="label">Tema _Tab Ini…</attribute>
+        <attribute name="label">Tab T_heme…</attribute>
         <attribute name="action">win.session-palette-dialog</attribute>
       </item>
       <item>
-        <attribute name="label">Ganti _Judul Tab…</attribute>
+        <attribute name="label">Re_name Tab…</attribute>
         <attribute name="action">win.set-title</attribute>
       </item>
     </section>
     <section>
       <item>
         <attribute name="id">new-tab</attribute>
-        <attribute name="label">_Tab Baru…</attribute>
+        <attribute name="label">New _Tab…</attribute>
         <attribute name="action">win.new-tab-picker</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="id">accounts</attribute>
+        <attribute name="label">_Accounts…</attribute>
+        <attribute name="action">win.open-accounts</attribute>
       </item>
       <item>
         <attribute name="id">new-window</attribute>
@@ -820,7 +825,7 @@
   </menu>
   <menu id="new_cli_menu">
     <section>
-      <attribute name="label">Buka di tab baru</attribute>
+      <attribute name="label">Open in a new tab</attribute>
       <item>
         <attribute name="label">Claude Code</attribute>
         <attribute name="action">win.new-cli-tab</attribute>
@@ -841,15 +846,10 @@
         <attribute name="action">win.new-cli-tab</attribute>
         <attribute name="target">opencode</attribute>
       </item>
-      <item>
-        <attribute name="label">DeepSeek Harness</attribute>
-        <attribute name="action">win.new-cli-tab</attribute>
-        <attribute name="target">deepseek</attribute>
-      </item>
     </section>
     <section>
       <item>
-        <attribute name="label">Terminal Biasa</attribute>
+        <attribute name="label">Plain Terminal</attribute>
         <attribute name="action">win.new-cli-tab</attribute>
         <attribute name="target"></attribute>
       </item>
@@ -888,7 +888,7 @@
     <section>
       <item>
         <attribute name="id">set-title</attribute>
-        <attribute name="label">Ganti _Judul…</attribute>
+        <attribute name="label">_Rename…</attribute>
         <attribute name="action">win.set-title</attribute>
       </item>
     </section>

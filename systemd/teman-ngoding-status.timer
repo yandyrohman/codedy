@@ -1,9 +1,0 @@
-[Unit]
-Description=Teman Ngoding: perbarui status akun berkala
-
-[Timer]
-OnBootSec=30s
-OnUnitActiveSec=3min
-
-[Install]
-WantedBy=timers.target

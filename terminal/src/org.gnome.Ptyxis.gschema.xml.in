@@ -185,7 +185,7 @@
     </key>
 
     <key name="restore-session" type="b">
-      <!-- Teman Ngoding: tiap klik harus membuka jendela baru yang bersih -->
+      <!-- Codedy: every launch opens a clean new window -->
       <default>false</default>
       <summary>Restore Session</summary>
       <description>Restore tabs from previous session when starting Ptyxis</description>

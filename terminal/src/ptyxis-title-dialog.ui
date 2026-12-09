@@ -33,14 +33,14 @@
             <property name="margin-top">9</property>
             <child>
               <object class="AdwEntryRow" id="entry">
-                <property name="title">Judul</property>
+                <property name="title">Title</property>
                 <signal name="activate" handler="ptyxis_title_dialog_activate_cb" swapped="true"/>
               </object>
             </child>
             <child>
               <object class="AdwSwitchRow" id="toggle_prefix_only">
-                <property name="title">Tambahkan Judul dari Program</property>
-                <property name="subtitle">Judul yang dikirim CLI/shell ditambahkan di belakang. Kosongkan judul untuk memakai judul program saja.</property>
+                <property name="title">Include Process Title</property>
+                <property name="subtitle">Append the title sent by the CLI or shell. Leave the title empty to use only the program's title.</property>
               </object>
             </child>
           </object>
