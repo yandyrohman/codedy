@@ -3,6 +3,10 @@
 # Opens the URL in the desktop user's Chrome instead of as root.
 # Also installed as `google-chrome` on the CLIs' PATH: Claude in Chrome opens tabs that way.
 url="$1"
+# Sign-in from Codedy's "Add account" / "Sign In Again" opens a private window, so a
+# different account can be used than the one the normal Chrome window is signed in to.
+mode=(--new-window)
+[ "${CODEDY_INCOGNITO:-0}" = 1 ] && mode=(--incognito --new-window)
 user="${CODEDY_USER:-yandi}"
 uid="$(id -u "$user")"
 exec runuser -u "$user" -- env \
@@ -10,4 +14,4 @@ exec runuser -u "$user" -- env \
     WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}" \
     DISPLAY="${DISPLAY:-:0}" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-    /usr/bin/google-chrome --new-window "$url" >/dev/null 2>&1 &
+    /usr/bin/google-chrome "${mode[@]}" "$url" >/dev/null 2>&1 &

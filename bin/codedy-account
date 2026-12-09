@@ -281,7 +281,7 @@ def run(cmd, env, **kw):
 
 
 def login_claude(env):
-    print('The sign-in page opens in Chrome. Switch to the right account on claude.ai first if needed.\n')
+    print('Choose the claude.ai account to use on the sign-in page.\n')
     rc = run([binary('claude'), 'auth', 'login'], env)
     print()
     run([binary('claude'), 'auth', 'status', '--text'], env)
@@ -366,6 +366,10 @@ def cmd_login(cli, account, then_run):
     else:
         print(f'Signing in to {name} ({"default account" if account == "default" else account})\n')
     env = run_env(cli, account)
+    # Sign-in pages open in a private Chrome window: the normal one is usually signed in
+    # already, which would silently add the same account again.
+    env['CODEDY_INCOGNITO'] = '1'
+    print('The sign-in page opens in a private (Incognito) Chrome window, so you can use another account.\n')
     try:
         if cli == 'claude':
             rc = login_claude(env)
@@ -384,6 +388,16 @@ def cmd_login(cli, account, then_run):
         print(f'Sign-in did not finish (code {rc}).')
         refresh_status()
         return rc
+    twin = same_account_as(cli, account)
+    if twin:
+        twin_name = 'the default account' if twin == 'default' else f'account {twin}'
+        if created:
+            shutil.rmtree(created, ignore_errors=True)
+            print(f'That is the same {name} account as {twin_name}, so it was not added again.')
+            print('Add account once more and sign in with a different account.')
+            refresh_status()
+            return 3
+        print(f'Note: this is now the same {name} account as {twin_name}.')
     refresh_status()
     if then_run:
         cmd_exec(cli, account, [])
@@ -618,6 +632,29 @@ def binary_version(path):
     return match.group(0) if match else out.splitlines()[0]
 
 
+def identity(cli, account):
+    """Who an account is signed in as, to spot the same account added twice."""
+    if cli == 'opencode':
+        return None
+    try:
+        info, _usage = INFO[cli](cli, account)
+    except Exception:  # noqa: BLE001
+        return None
+    if not info.get('signed_in') or not info.get('email'):
+        return None
+    return (info['email'].lower(), info.get('organization') or '')
+
+
+def same_account_as(cli, account):
+    mine = identity(cli, account)
+    if not mine:
+        return None
+    for other in list_accounts(cli):
+        if other != account and identity(cli, other) == mine:
+            return other
+    return None
+
+
 def status():
     cache = load_json(CACHE_FILE) or {}
     out = {'updated_at': time.time(), 'clis': {}}
@@ -660,6 +697,19 @@ def status():
             if account == 'default' and not info.get('signed_in') and len(list_accounts(cli)) > 1:
                 continue
             entry['accounts'].append(info)
+        # Flag accounts signed in as someone already listed above them
+        seen = {}
+        for info in entry['accounts']:
+            if not info.get('signed_in') or not info.get('email'):
+                continue
+            key = (info['email'].lower(), info.get('organization') or '')
+            if key in seen:
+                first = seen[key]
+                twin = 'the default account' if first == 'default' else f'account {first}'
+                info['duplicate_of'] = first
+                info['note'] = f'Same account as {twin}; sign in again with another one'
+            else:
+                seen[key] = info['id']
         out['clis'][cli] = entry
     write_json(CACHE_FILE, cache)
     write_json(STATUS_FILE, out, mode=0o644)
