@@ -39,7 +39,7 @@ CLIS = [
 CLI_NAMES = dict(CLIS)
 NO_USAGE = {
     'gemini': 'Usage not measured yet',
-    'opencode': 'Usage depends on the provider; OpenCode does not report it',
+    'opencode': 'No provider reports a balance',
 }
 
 CSS = """
@@ -187,16 +187,28 @@ def usage_box(cli, account, compact=False):
         return None
     now = time.time()
     for row, window in enumerate(windows):
-        percent = float(window.get('percent') or 0)
-        resets = window.get('resets_at')
-        if resets and resets <= now:
-            percent, detail = 0.0, 'reset'
-        elif resets:
-            detail = f'resets in {duration(resets - now)}'
-        else:
-            detail = '' if percent else 'unused'
+        # OpenCode providers' prepaid balances carry `left`; without a percent there is no bar
+        left = window.get('left')
         name = Gtk.Label(label=window.get('label') or 'Limit', xalign=0, width_chars=8,
                          css_classes=['codedy-usage-label', 'dim-label'])
+        if window.get('percent') is None and left:
+            value = Gtk.Label(label=left, xalign=0, hexpand=True, css_classes=['codedy-usage-value'])
+            box.attach(name, 0, row, 1, 1)
+            box.attach(value, 1, row, 2, 1)
+            continue
+        percent = float(window.get('percent') or 0)
+        resets = window.get('resets_at')
+        word = window.get('reset_word') or 'resets'
+        if resets and resets <= now:
+            detail = 'expired' if word == 'expires' else 'reset'
+            if word != 'expires':
+                percent = 0.0
+        elif resets:
+            detail = f'{word} in {duration(resets - now)}'
+        else:
+            detail = '' if percent or left else 'unused'
+        if left:
+            detail = f'{left} · {detail}' if detail else left
         bar = Gtk.LevelBar(min_value=0, max_value=100, value=min(percent, 100), hexpand=True,
                            valign=Gtk.Align.CENTER, css_classes=['codedy-usage'])
         for offset in ('low', 'high', 'full'):

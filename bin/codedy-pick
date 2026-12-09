@@ -28,7 +28,7 @@ PREFS_FILE = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduse
 CLI_NAMES = {'claude': 'Claude Code', 'gemini': 'Antigravity', 'codex': 'Codex',
              'opencode': 'OpenCode'}
 NO_USAGE = {'gemini': 'Usage not measured yet',
-            'opencode': 'OpenCode does not report usage limits'}
+            'opencode': 'No provider reports a balance'}
 BAR = 20
 
 
@@ -185,14 +185,29 @@ def usage_lines(cli, account):
     now = time.time()
     out = []
     for window in windows:
-        percent = float(window.get('percent') or 0)
-        resets = window.get('resets_at')
-        if resets and resets <= now:
-            percent, text = 0.0, 'reset'
-        else:
-            text = f'resets in {duration(resets - now)}' if resets else ('unused' if not percent else '')
-        out.append((window.get('label') or 'Limit', percent, text))
+        out.append(window_line(window, now))
     return out
+
+
+def window_line(window, now):
+    """(label, percent, text) of a limit window; percent None = a balance without a bar.
+    Windows with `left` are OpenCode providers' prepaid balances (see codedy-account)."""
+    left = window.get('left')
+    percent = window.get('percent')
+    resets = window.get('resets_at')
+    word = window.get('reset_word') or 'resets'
+    if percent is None:
+        return window.get('label') or 'Balance', None, left or ''
+    percent = float(percent)
+    if resets and resets <= now:
+        text = 'expired' if word == 'expires' else 'reset'
+        if word != 'expires':
+            percent = 0.0
+    else:
+        text = f'{word} in {duration(resets - now)}' if resets else ('unused' if not percent and not left else '')
+    if left:
+        text = f'{left} · {text}' if text else left
+    return window.get('label') or 'Limit', percent, text
 
 
 def print_list(cli):
@@ -205,6 +220,9 @@ def print_list(cli):
             if label is None:
                 print(f'       {text}')
             else:
+                if percent is None:
+                    print(f'       {label:<18} {text}')
+                    continue
                 filled = round(min(percent, 100) / 100 * BAR)
                 print(f'       {label:<18} {"█" * filled}{"░" * (BAR - filled)} {percent:3.0f}%  {text}')
     print('  +. Add account')
@@ -447,12 +465,16 @@ class Picker:
         """One layout for every bar on the screen, so they all line up: label column as wide
         as the longest label, bar as long as the terminal allows (20-48 cells)."""
         label_width = max([8] + [len(label) for rows in usage for label, _, _ in rows if label])
-        text_width = 8 + 19   # " 100%  " + "resets in 23h 59m" and a margin
+        longest = max([19] + [len(text) + 2 for rows in usage for label, percent, text in rows
+                              if label and percent is not None])
+        text_width = 8 + longest   # " 100%  " + "resets in 23h 59m" and a margin
         bar = self.width() - 1 - INDENT - label_width - 2 - text_width
         return label_width, max(20, min(48, bar))
 
     def bar_line(self, label, percent, text, layout):
         label_width, size = layout
+        if percent is None:
+            return [(INDENT, label, curses.A_DIM), (INDENT + label_width + 2, text, 0)]
         filled = round(min(percent, 100) / 100 * size)
         color = curses.color_pair(1 if percent < 75 else 2 if percent < 90 else 3)
         x = INDENT + label_width + 2

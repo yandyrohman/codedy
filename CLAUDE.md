@@ -67,7 +67,13 @@ No build step except the terminal; files are copied to system locations by `inst
 - Usage: Claude via `https://api.anthropic.com/api/oauth/usage`, Codex via
   `https://chatgpt.com/backend-api/wham/usage` (fallback: `rate_limits` in Codex session logs),
   Antigravity via `agy -p /usage --output-format json` run in the account's env (no tokens used;
-  groups Gemini and Claude/GPT, 5-hour bucket only on paid tiers).
+  groups Gemini and Claude/GPT, 5-hour bucket only on paid tiers). OpenCode: prepaid balance per
+  provider key (`auth.json` + `apiKey` in `/root/.config/opencode/opencode.jsonc`, baseURL from that
+  config, `provider_balance`): DeepSeek `GET /user/balance`, Netra through its MCP server
+  (`api.netraruntime.com/mcp`, tool `netra_get_balance`, nano-USD), anything else OpenRouter-style
+  `GET {baseURL}/credits` (Yupi: package credits + `expires_at`). Such windows carry `left` (text),
+  a percent only when the total bought is known, and `reset_word: expires`; without a percent the
+  picker and dashboard show the text with no bar. Providers without a known endpoint are skipped.
   Tokens are never refreshed by Codedy (that could sign a running CLI out); expired = last measured
   value from `/var/lib/codedy/usage.json`.
 - Removing/signing out goes through `pkexec codedy-account remove`; signing in through a terminal

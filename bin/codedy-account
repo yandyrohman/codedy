@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = '/root'
@@ -683,15 +684,124 @@ def gemini_usage(account):
     return windows, None if windows else 'no limits reported'
 
 
+def load_jsonc(path):
+    """JSON with // and /* */ comments and trailing commas (opencode.jsonc)."""
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        return None
+    text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', lambda m: m.group(1) or '', text,
+                  flags=re.S)
+    text = re.sub(r',(\s*[}\]])', r'\1', text)
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
+
+
+# Providers OpenCode knows without a baseURL in its config
+OPENCODE_BASES = {'deepseek': 'https://api.deepseek.com', 'openrouter': 'https://openrouter.ai/api/v1'}
+
+
+def provider_balance(base, key):
+    """Prepaid balance of one OpenAI-compatible provider: a usage window with `left` (what is
+    left, as text) and a percent when the provider says how much was bought. None when the
+    provider has no balance endpoint Codedy knows."""
+    host = urllib.parse.urlparse(base).hostname or ''
+    auth = {'Authorization': f'Bearer {key}', 'Accept': 'application/json'}
+    if host.endswith('deepseek.com'):
+        data = fetch_json('https://api.deepseek.com/user/balance', auth)
+        infos = data.get('balance_infos') or []
+        if not infos:
+            return {'left': 'no balance'}
+        info = infos[0]
+        sign = {'USD': '$', 'CNY': '¥'}.get(info.get('currency'), '')
+        return {'left': f'{sign}{float(info.get("total_balance") or 0):,.2f} left'}
+    if host.endswith('netra.sh') or host.endswith('netraruntime.com'):
+        # Netra reads its wallet only through its MCP server (netra_get_balance)
+        body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                           'params': {'name': 'netra_get_balance', 'arguments': {}}}).encode()
+        req = urllib.request.Request('https://api.netraruntime.com/mcp', data=body, headers={
+            **auth, 'User-Agent': USER_AGENT, 'Content-Type': 'application/json',
+            'Accept': 'application/json, text/event-stream'})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            result = json.load(r).get('result') or {}
+        balance = json.loads(result['content'][0]['text'])['balance']
+        left = int(balance.get('remaining_credit_nanos') or 0) / 1e9
+        debt = int(balance.get('debt_nanos') or 0) / 1e9
+        return {'left': f'${left:,.2f} left' + (f' · ${debt:,.2f} debt' if debt else '')}
+    # OpenRouter-style GET /credits (OpenRouter in USD; Yupi in package credits with an expiry)
+    try:
+        data = fetch_json(base.rstrip('/') + '/credits', auth).get('data') or {}
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 405):
+            return None
+        raise
+    total, used = data.get('total_credits'), data.get('total_usage')
+    if total is None or used is None:
+        return None
+    total, used = float(total), float(used)
+    percent = round(used / total * 100, 1) if total else 100.0
+    if 'remaining_credits' in data:
+        left = float(data['remaining_credits'])
+        window = {'left': f'{short_number(left)} of {short_number(total)} credits left',
+                  'percent': percent}
+        if data.get('expires_at'):
+            window['resets_at'] = iso_to_epoch(data['expires_at'])
+            window['reset_word'] = 'expires'
+        return window
+    return {'left': f'${total - used:,.2f} left', 'percent': percent}
+
+
+def short_number(value):
+    for size, suffix in ((1e9, 'B'), (1e6, 'M'), (1e3, 'k')):
+        if abs(value) >= size:
+            return f'{value / size:.3g}{suffix}'
+    return f'{value:.0f}'
+
+
 def opencode_info(cli, account):
     folder = account_dir(cli, account)
     path = os.path.join(folder, 'data', 'opencode', 'auth.json') if folder \
         else '/root/.local/share/opencode/auth.json'
     data = load_json(path) or {}
-    providers = sorted(data)
+    config = load_jsonc('/root/.config/opencode/opencode.jsonc') \
+        or load_jsonc('/root/.config/opencode/opencode.json') or {}
+    configured = config.get('provider') or {}
+    keys = {}
+    for provider, entry in data.items():
+        if isinstance(entry, dict) and entry.get('type') == 'api' and entry.get('key'):
+            keys[provider] = entry['key']
+    for provider, entry in configured.items():
+        key = ((entry or {}).get('options') or {}).get('apiKey')
+        if provider not in keys and isinstance(key, str) and key and not key.startswith('{'):
+            keys[provider] = key
+    providers = sorted(set(data) | set(keys))
     if not providers:
         return {'signed_in': False}, None
-    return {'signed_in': True, 'auth': ', '.join(providers), 'providers': providers}, None
+    info = {'signed_in': True, 'auth': ', '.join(providers), 'providers': providers}
+
+    def usage():
+        """Prepaid balance per provider key (OpenCode itself reports no limits)."""
+        windows = []
+        for provider in sorted(keys):
+            entry = configured.get(provider) or {}
+            base = (entry.get('options') or {}).get('baseURL') or OPENCODE_BASES.get(provider)
+            if not base:
+                continue
+            try:
+                window = provider_balance(base, keys[provider])
+            except urllib.error.HTTPError as e:
+                window = {'left': 'API key rejected' if e.code in (401, 403) else f'HTTP {e.code}'}
+            except Exception as e:  # noqa: BLE001 - one provider must not hide the others
+                window = {'left': f'unavailable ({type(e).__name__})'}
+            if window:
+                window['label'] = entry.get('name') or provider
+                windows.append(window)
+        return windows, None if windows else 'no provider reports a balance'
+
+    return info, usage
 
 
 INFO = {'claude': claude_info, 'codex': codex_info, 'gemini': gemini_info, 'opencode': opencode_info}
