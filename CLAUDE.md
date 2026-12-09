@@ -103,7 +103,12 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   ones are rescaled from the pass's base), so base stays 260 and no negative excess takes 1px off
   the first tabs (that was a jitter). At most two corrections per frame
   (`codedy_tab_spacer_frame`/`_fixes`): GDK gives up after 4 layouts and skips painting the window
-  (looked frozen). Opening/closing tabs (narrower
+  (looked frozen). The spacer is capped at room minus the scrolled window's minimum (in libadwaita's
+  fixed-width mode while closing with the mouse that minimum is the tabs' total; more would raise
+  the window's minimum width and resize the window). Many tabs scroll (AdwTab's natural width is
+  118 + CSS): libadwaita fades the tab box's content box at the edges, so the tab box is
+  `overflow: hidden` and its side padding is covered by the scrolled window's `undershoot`
+  gradients (bar colour); otherwise titles showed through. Opening/closing tabs (narrower
   than the widest) get opacity (width ratio)³, so a closing tab doesn't slide over its neighbour.
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.

@@ -654,7 +654,7 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
 {
   GtkWidget *widget = GTK_WIDGET (self->tab_bar);
   GtkWidget *scrolled, *box;
-  int total = 0, widest = 0, wanted = 0, spacer, target, next, sw, room;
+  int total = 0, widest = 0, wanted = 0, spacer, target, next, sw, room, smin;
 
   /* At most two corrections per frame (GDK lays out at most 4 times a frame, then gives up and
    * skips painting: the window looked frozen) */
@@ -673,7 +673,12 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
     return;
 
   if (!gtk_widget_has_css_class (box, "codedy-tabs"))
-    gtk_widget_add_css_class (box, "codedy-tabs");
+    {
+      gtk_widget_add_css_class (box, "codedy-tabs");
+      /* Tabs reach past their tabboxchild (feet); clip them at the tab box, inside the edge
+       * fades libadwaita draws while the tabs scroll, or titles show through at the edges */
+      gtk_widget_set_overflow (box, GTK_OVERFLOW_HIDDEN);
+    }
 
   for (GtkWidget *child = gtk_widget_get_first_child (box);
        child != NULL;
@@ -733,7 +738,11 @@ codedy_tab_width_layout_cb (PtyxisWindow  *self,
                                / (widest + CODEDY_TAB_SPACING)) - CODEDY_TAB_SPACING;
     }
   target = MAX (0, sw - total) + wanted;
-  next = CLAMP (room - target, 0, room);
+  /* Never more than the scrolled window can give up: in libadwaita's fixed-width mode (closing
+   * tabs with the mouse) its minimum is the tabs' total, and a bigger spacer would raise the
+   * window's minimum width and resize the window */
+  gtk_widget_measure (scrolled, GTK_ORIENTATION_HORIZONTAL, -1, &smin, NULL, NULL, NULL);
+  next = CLAMP (room - target, 0, MAX (0, room - smin));
   gtk_widget_get_size_request (self->codedy_tab_spacer, &spacer, NULL);
   spacer = MAX (spacer, 0);
 
