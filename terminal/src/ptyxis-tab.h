@@ -158,5 +158,6 @@ gboolean            ptyxis_tab_get_dark                           (PtyxisTab    
 #define CODEDY_TERMPROP_ACCOUNT "vte.ext.codedy.account"
 
 const char         *ptyxis_tab_get_codedy_account                 (PtyxisTab            *self);
+char               *ptyxis_tab_dup_codedy_detail                  (PtyxisTab            *self);
 
 G_END_DECLS

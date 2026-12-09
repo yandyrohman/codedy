@@ -468,7 +468,7 @@ static void
 codedy_tab_label_apply (GtkLabel *label)
 {
   g_autoptr(AdwTabPage) page = codedy_tab_widget_dup_page (GTK_WIDGET (label));
-  const char *account = NULL;
+  g_autofree char *account = NULL;
   const char *title;
   GtkWidget *child;
 
@@ -477,7 +477,7 @@ codedy_tab_label_apply (GtkLabel *label)
 
   child = adw_tab_page_get_child (page);
   if (PTYXIS_IS_TAB (child))
-    account = ptyxis_tab_get_codedy_account (PTYXIS_TAB (child));
+    account = ptyxis_tab_dup_codedy_detail (PTYXIS_TAB (child));
   title = adw_tab_page_get_title (page);
 
   g_signal_handlers_block_by_func (label, codedy_tab_label_notify_cb, NULL);
@@ -592,6 +592,11 @@ ptyxis_window_page_attached_cb (PtyxisWindow *self,
   /* Codedy: the account email under the tab title */
   g_signal_connect_object (adw_tab_page_get_child (page),
                            "notify::codedy-account",
+                           G_CALLBACK (codedy_tab_bar_queue_sync),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (adw_tab_page_get_child (page),
+                           "notify::subtitle",
                            G_CALLBACK (codedy_tab_bar_queue_sync),
                            self,
                            G_CONNECT_SWAPPED);

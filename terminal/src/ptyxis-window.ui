@@ -419,7 +419,7 @@
                             </style>
                             <child>
                               <object class="GtkButton" id="new_terminal_button">
-                                <property name="icon-name">emblem-system-symbolic</property>
+                                <property name="icon-name">org.gnome.Settings-symbolic</property>
                                 <property name="tooltip-text">Manage Accounts</property>
                                 <property name="action-name">win.manage-accounts</property>
                                 <property name="focus-on-click">false</property>
@@ -634,11 +634,6 @@
                         </child>
                         <child type="title">
                           <object class="AdwWindowTitle">
-                            <binding name="subtitle">
-                              <lookup name="subtitle" type="PtyxisTab">
-                                <lookup name="active-tab">PtyxisWindow</lookup>
-                              </lookup>
-                            </binding>
                             <property name="title">Codedy</property>
                           </object>
                         </child>

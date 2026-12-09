@@ -170,22 +170,27 @@ ptyxis_window_dressing_update (PtyxisWindowDressing *self)
       g_string_append_printf (string,
                               "window.%s:backdrop .window-contents revealer > windowhandle { color: mix(%s,%s,.025); background-color: mix(%s,%s,.99); }\n",
                               self->css_class, fg, bg, fg, bg);
-      /* Codedy: the active tab has the terminal's own colour and runs into it (no gap, no line,
-       * rounded top only); the other tabs sit flat on the header colour */
+      /* Codedy: browser-like tabs. The active tab has the terminal's own colour and runs into it
+       * (rounded top only); the others sit flat on the header colour and show a rounded pill on
+       * hover. Every tab has a 4px transparent border (style.css): the pill is drawn inside it
+       * (padding-box), the active tab fills it (border-box), so nothing moves on hover. The bar's
+       * bottom 2px are terminal-coloured, so fractional scaling leaves no seam under the tab. */
       g_string_append_printf (string,
-                              "window.%s .window-contents tabbar .box { background-color: %s; padding-bottom: 0; box-shadow: none; border: none; }\n"
+                              "window.%s .window-contents tabbar .box { background-color: %s; padding-bottom: 0; border: none;"
+                              " box-shadow: inset 0 -2px alpha(%s, %s); }\n"
                               "window.%s .window-contents tabbar tabbox { padding-bottom: 0; }\n"
-                              "window.%s .window-contents tabbar tabbox > tabboxchild { border-radius: 10px 10px 0 0; }\n"
-                              "window.%s .window-contents tabbar tab { border-radius: 10px 10px 0 0; }\n"
+                              "window.%s .window-contents tabbar tabbox > tabboxchild { border-radius: 12px 12px 0 0; }\n"
                               "window.%s .window-contents tabbar tab:selected,"
-                              " window.%s .window-contents tabbar tabbox.single-tab tab { background-color: alpha(%s, %s); }\n"
-                              "window.%s .window-contents tabbar tab:hover:not(:selected) { background-color: alpha(%s, .06); }\n"
+                              " window.%s .window-contents tabbar tabbox.single-tab tab"
+                              " { background-color: alpha(%s, %s); border-color: alpha(%s, %s); background-clip: border-box;"
+                              " border-radius: 12px 12px 0 0; }\n"
+                              "window.%s .window-contents tabbar tab:hover:not(:selected)"
+                              " { background-color: alpha(%s, .08); background-clip: padding-box; border-radius: 14px; }\n"
                               "window.%s .window-contents .top-bar, window.%s .window-contents .top-bar windowhandle { box-shadow: none; }\n",
-                              self->css_class, titlebar_bg,
+                              self->css_class, titlebar_bg, bg, window_alpha_str,
                               self->css_class,
                               self->css_class,
-                              self->css_class,
-                              self->css_class, self->css_class, bg, window_alpha_str,
+                              self->css_class, self->css_class, bg, window_alpha_str, bg, window_alpha_str,
                               self->css_class, fg,
                               self->css_class, self->css_class);
 

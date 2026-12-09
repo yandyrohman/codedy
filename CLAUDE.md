@@ -103,9 +103,13 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   one tab (`update_visible_and_maybe_close`), so the account line and spinner are always visible.
   Tab titles are left-aligned (`codedy_tab_label_apply`: xalign 0 + width-chars 1000, because AdwTab
   centres a title narrower than the tab). The window/header title is always "Codedy"
-  (`ptyxis-window.ui` AdwWindowTitle, `bind_title_cb`). The active tab has the terminal's background and runs into it
-  (no tabbox bottom padding, no top-bar shadow, rounded top corners; also with a single tab), other
-  tabs sit on the header colour (`ptyxis-window-dressing.c`).
+  (`ptyxis-window.ui` AdwWindowTitle without subtitle, `bind_title_cb`). Browser-like tabs
+  (`ptyxis-window-dressing.c` + `style.css`): every tab has a 4px transparent border; the active
+  tab fills it in the terminal's colour and runs into the terminal (rounded top, also with a single
+  tab), an inactive tab shows a rounded pill inside it on hover (padding-box), so nothing moves.
+  The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the
+  title is the account for CLIs and the folder (tab subtitle) for plain "Terminal" tabs
+  (`ptyxis_tab_dup_codedy_detail`).
 - Busy spinner (`ptyxis-tab.c`, `codedy_contents_changed_cb`): CLI tabs (codedy title other than
   "New Tab"/"Codedy"/"Terminal") get a braille spinner before the title while the screen keeps changing for
   over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished

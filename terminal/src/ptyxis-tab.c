@@ -1697,6 +1697,26 @@ ptyxis_tab_get_codedy_account (PtyxisTab *self)
   return self->codedy_account;
 }
 
+/* The small line under the tab title: the account for a CLI, the folder for a plain shell */
+char *
+ptyxis_tab_dup_codedy_detail (PtyxisTab *self)
+{
+  g_return_val_if_fail (PTYXIS_IS_TAB (self), NULL);
+
+  if (self->codedy_account != NULL)
+    return g_strdup (self->codedy_account);
+
+  if (self->ignore_osc_title && g_strcmp0 (self->title_prefix, "Terminal") == 0)
+    {
+      g_autofree char *subtitle = ptyxis_tab_dup_subtitle (self);
+
+      if (!ptyxis_str_empty0 (subtitle))
+        return g_steal_pointer (&subtitle);
+    }
+
+  return NULL;
+}
+
 static void
 ptyxis_tab_init (PtyxisTab *self)
 {
