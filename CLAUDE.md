@@ -131,6 +131,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   take those keys from the shell's word movement), besides Ctrl+Page Up/Down.
   Ctrl+Down / Ctrl+Up give the active tab the next / previous theme in Change Theme…'s order
   (`win.cycle-palette`, wrapping).
+- Copilot key (Shift+Super+F23, GNOME binding `<Shift><Super>XF86TouchpadOff`; XF86Assistant/F23 never match) = GNOME custom keybinding `codedy`
+  (set by `install.sh`) → `codedy-open`: opens a window only when no Codedy terminal runs, else nothing.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch
   (`ptyxis_window_sync_tab_theme`). Preferences' palette uses `session.palette` → the active tab
@@ -182,7 +184,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
 rm -rf ~/.local/share/applications/io.github.yandyrohman.Codedy{,.Accounts}.desktop \
        ~/.local/share/icons/hicolor/scalable/apps/codedy.svg ~/.config/codedy
 sudo systemctl disable --now codedy-status.timer
-sudo rm -rf /usr/local/bin/codedy-{run,terminal,install-cli,account,accounts,pick} \
+sudo rm -rf /usr/local/bin/codedy-{run,terminal,install-cli,account,accounts,pick,open} \
             /usr/local/lib/codedy /run/codedy /var/lib/codedy \
             /etc/systemd/system/codedy-status.{service,timer} \
             /etc/polkit-1/rules.d/49-codedy-status.rules

@@ -82,10 +82,24 @@ new_settings="$(as_user dconf dump /io/github/yandyrohman/Codedy/ 2>/dev/null ||
 if [ -n "$old_settings" ] && [ -z "$new_settings" ]; then
     printf '%s\n' "$old_settings" | as_user dconf load /io/github/yandyrohman/Codedy/ || true
 fi
+# The Copilot key (Shift+Super+F23; GNOME sees XF86TouchpadOff) opens Codedy unless it is already open
+KB_PATH=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/codedy/
+KB_SCHEMA=org.gnome.settings-daemon.plugins.media-keys.custom-keybinding
+kbs="$(as_user gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || true)"
+if [ -n "$kbs" ] && [[ "$kbs" != *"'$KB_PATH'"* ]]; then
+    case "$kbs" in
+        *'[]') kbs="['$KB_PATH']" ;;
+        *) kbs="${kbs%]}, '$KB_PATH']" ;;
+    esac
+    as_user gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$kbs" || true
+fi
+as_user gsettings set "$KB_SCHEMA:$KB_PATH" name 'Codedy' 2>/dev/null || true
+as_user gsettings set "$KB_SCHEMA:$KB_PATH" command '/usr/local/bin/codedy-open' 2>/dev/null || true
+as_user gsettings set "$KB_SCHEMA:$KB_PATH" binding '<Shift><Super>XF86TouchpadOff' 2>/dev/null || true
 
 echo "==> System files (${SUDO:-root})"
 $SUDO install -m 755 bin/codedy-run bin/codedy-terminal bin/codedy-install-cli \
-    bin/codedy-account bin/codedy-accounts bin/codedy-pick /usr/local/bin/
+    bin/codedy-account bin/codedy-accounts bin/codedy-pick bin/codedy-open /usr/local/bin/
 $SUDO install -d -m 755 /usr/local/lib/codedy/bin
 # These scripts name the desktop user; use the one installing
 sed "s|:-yandi}|:-$TARGET_USER}|" lib/open-in-user-chrome \

@@ -1,0 +1,7 @@
+#!/bin/bash
+# Opens Codedy only when it is not running yet: bound to the keyboard's Copilot key
+# (Shift+Super+F23, which GNOME sees as XF86TouchpadOff). While a Codedy window is open it does nothing.
+if pgrep -u "$(id -u)" -f '^/usr/local/lib/codedy/terminal/bin/ptyxis( |$)' >/dev/null; then
+    exit 0
+fi
+exec /usr/local/bin/codedy-terminal --new-window -x /usr/local/bin/codedy-run
