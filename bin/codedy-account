@@ -789,7 +789,9 @@ def opencode_info(cli, account):
     providers = sorted(set(data) | set(keys))
     if not providers:
         return {'signed_in': False}, None
-    info = {'signed_in': True, 'auth': ', '.join(providers), 'providers': providers}
+    # The provider names show up on the balance lines below, so the detail line is just a count
+    count = f'{len(providers)} provider' + ('' if len(providers) == 1 else 's')
+    info = {'signed_in': True, 'auth': count, 'providers': providers}
 
     def usage():
         """Prepaid balance per provider key (OpenCode itself reports no limits)."""
