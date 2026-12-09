@@ -62,6 +62,7 @@ struct _PtyxisWindow
   GMenu                 *primary_menu;
   GtkMenuButton         *primary_menu_button;
   AdwTabBar             *tab_bar;
+  GtkWidget             *codedy_tab_spacer;
   GMenu                 *tab_menu;
   AdwTabOverview        *tab_overview;
   AdwTabView            *tab_view;
@@ -599,6 +600,65 @@ codedy_tab_bar_sync_idle (gpointer data)
     codedy_tab_bar_walk (GTK_WIDGET (self->tab_bar));
 
   return G_SOURCE_REMOVE;
+}
+
+/* Tabs CODEDY_TAB_WIDTH wide, like a browser (libadwaita caps non-expanding tabs at 220px):
+ * the tabs expand, and a spacer after "+" takes whatever the bar has beyond that width. Each
+ * frame the spacer is corrected by the difference; with many tabs it shrinks to 0 and the
+ * tabs share the bar as usual. */
+#define CODEDY_TAB_WIDTH   260
+#define CODEDY_TAB_SPACING 3   /* SPACING in adw-tab-box.c */
+
+static GtkWidget *
+codedy_find_scrolled (GtkWidget *widget)
+{
+  for (GtkWidget *child = gtk_widget_get_first_child (widget);
+       child != NULL;
+       child = gtk_widget_get_next_sibling (child))
+    {
+      GtkWidget *found;
+
+      if (GTK_IS_SCROLLED_WINDOW (child))
+        {
+          /* The pinned tabs' box comes first and is usually empty */
+          if (gtk_widget_get_width (child) > 0 || gtk_widget_get_next_sibling (child) == NULL)
+            return child;
+          continue;
+        }
+      if ((found = codedy_find_scrolled (child)))
+        return found;
+    }
+
+  return NULL;
+}
+
+static gboolean
+codedy_tab_width_tick (GtkWidget     *widget,
+                       GdkFrameClock *clock,
+                       gpointer       user_data)
+{
+  PtyxisWindow *self = user_data;
+  GtkWidget *scrolled;
+  int n, want, have, spacer, next;
+
+  if (self->tab_view == NULL || self->codedy_tab_spacer == NULL ||
+      !gtk_widget_get_mapped (widget) ||
+      !(scrolled = codedy_find_scrolled (widget)))
+    return G_SOURCE_CONTINUE;
+
+  n = adw_tab_view_get_n_pages (self->tab_view) - adw_tab_view_get_n_pinned_pages (self->tab_view);
+  if (n <= 0)
+    return G_SOURCE_CONTINUE;
+
+  want = n * CODEDY_TAB_WIDTH + (n + 1) * CODEDY_TAB_SPACING;
+  have = gtk_widget_get_width (scrolled);
+  gtk_widget_get_size_request (self->codedy_tab_spacer, &spacer, NULL);
+  next = MAX (0, MAX (spacer, 0) + have - want);
+
+  if (next != MAX (spacer, 0) && ABS (have - want) > 1)
+    gtk_widget_set_size_request (self->codedy_tab_spacer, next, -1);
+
+  return G_SOURCE_CONTINUE;
 }
 
 static void
@@ -2680,6 +2740,7 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, primary_menu);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, primary_menu_button);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, tab_bar);
+  gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, codedy_tab_spacer);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, tab_menu);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, tab_overview);
   gtk_widget_class_bind_template_child (widget_class, PtyxisWindow, tab_overview_button);
@@ -2823,6 +2884,8 @@ ptyxis_window_init (PtyxisWindow *self)
                              self, "title",
                              G_BINDING_SYNC_CREATE,
                              bind_title_cb, NULL, NULL, NULL);
+
+  gtk_widget_add_tick_callback (GTK_WIDGET (self->tab_bar), codedy_tab_width_tick, self, NULL);
 
   click = GTK_GESTURE_CLICK (gtk_gesture_click_new ());
   gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (click), 2);

@@ -92,8 +92,9 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   shortcut and ☰ → New Tab call `win.new-tab-picker` (`codedy_open_tab`: a tab running
   `codedy-run`, i.e. the picker). The gear at the header's left (`new_terminal_button`) is
   `win.manage-accounts`: a tab running `codedy-run --manage` (picker starts on Manage accounts);
-  the profiles/containers menu next to it is always hidden. Tabs don't expand (`expand-tabs`
-  false → at most 220px, libadwaita's MAX_TAB_WIDTH_NON_EXPAND).
+  the profiles/containers menu next to it is always hidden. Tabs are 260px (`CODEDY_TAB_WIDTH`):
+  they expand, and `codedy_tab_width_tick` sizes `codedy_tab_spacer` (after "+", in the tab bar's
+  end-action box) to take the rest; libadwaita's non-expanding cap (220px) can't be changed.
   ☰ → Accounts… = `win.open-accounts`.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
   and `win.interface-style` act on the active tab and are synced on tab switch
@@ -109,7 +110,8 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   (GTK clips all background layers alike; drawn corners are smoother than inset shadows): body with
   rounded top running into the terminal plus concave 12px "feet" in the side borders (tabs have
   `margin: 0 -8px` so neighbours overlap the feet); hover pill level with the active tab's body
-  (same width and top, 6px short of the bottom, 10px corners). `tabboxchild` radius 0, tab transitions off (they left ghosts).
+  (same width and top, 8px short of the bottom, 10px corners; tab padding-bottom is 8px more than
+  the top so titles sit mid-pill). `tabboxchild` radius 0, tab transitions off (they left ghosts).
   Tabs and their buttons have `has-tooltip` forced off (`codedy_tab_silence_tooltips`, AdwTab
   re-enables it on title changes); the "+" is a square `button.codedy-new-tab`.
   The bar's bottom 2px are terminal-coloured (no seam at fractional scales). The line under the

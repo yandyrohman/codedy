@@ -664,9 +664,11 @@
                 <property name="autohide">false</property>
                 <property name="visible">false</property>
                 <property name="view">tab_view</property>
-                <!-- Codedy: tabs at most 220px wide, like a browser, with "+" at the end -->
-                <property name="expand-tabs">false</property>
+                <!-- Codedy: browser-like tabs (CODEDY_TAB_WIDTH each, see codedy_tab_width_tick) with
+                     "+" right after the last one; codedy_tab_spacer takes the rest of the bar -->
                 <property name="end-action-widget">
+                  <object class="GtkBox">
+                    <child>
                   <object class="GtkButton">
                     <property name="icon-name">list-add-symbolic</property>
                     <property name="tooltip-text">New Tab</property>
@@ -678,6 +680,11 @@
                       <class name="flat"/>
                       <class name="codedy-new-tab"/>
                     </style>
+                  </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="codedy_tab_spacer"/>
+                    </child>
                   </object>
                 </property>
               </object>

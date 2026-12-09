@@ -178,13 +178,14 @@ window.has-tab-bar .visual-bell-area {
 
 /* Codedy: room for the account line under a tab title */
 tabbar tab {
-  min-height: 36px;
+  min-height: 34px;
   border-style: solid;
   border-color: transparent;
   border-width: 0 12px;
   /* The side borders hold the active tab's feet; let neighbours overlap them */
   margin: 0 -8px;
-  padding: 7px 8px 7px 10px;
+  /* bottom = top + the 8px under the hover pill, so titles sit mid-pill */
+  padding: 6px 8px 14px 10px;
 }
 
 /* No gap between tabs: the side borders already space them */
