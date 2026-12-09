@@ -32,8 +32,8 @@ PREFS_FILE = os.path.join(GLib.get_user_config_dir(), 'codedy', 'accounts.json')
 
 CLIS = [
     ('claude', 'Claude Code'),
-    ('gemini', 'Antigravity CLI'),
-    ('codex', 'Codex CLI'),
+    ('gemini', 'Antigravity'),
+    ('codex', 'Codex'),
     ('opencode', 'OpenCode'),
 ]
 CLI_NAMES = dict(CLIS)

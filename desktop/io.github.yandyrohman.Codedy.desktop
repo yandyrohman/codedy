@@ -2,7 +2,7 @@
 Type=Application
 Name=Codedy
 GenericName=AI coding CLIs (root)
-Comment=Open Claude Code, Codex, Antigravity CLI or OpenCode as root: pick the CLI and the account in the terminal
+Comment=Open Claude Code, Codex, Antigravity or OpenCode as root: pick the CLI and the account in the terminal
 Exec=/usr/local/bin/codedy-terminal --new-window -x /usr/local/bin/codedy-run
 Icon=codedy
 Terminal=false
@@ -17,12 +17,12 @@ Name=Open Claude Code
 Exec=/usr/local/bin/codedy-terminal --new-window "--title=Claude Code" -x "/usr/local/bin/codedy-run claude"
 
 [Desktop Action gemini]
-Name=Open Antigravity CLI
-Exec=/usr/local/bin/codedy-terminal --new-window "--title=Antigravity CLI" -x "/usr/local/bin/codedy-run gemini"
+Name=Open Antigravity
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=Antigravity" -x "/usr/local/bin/codedy-run gemini"
 
 [Desktop Action codex]
-Name=Open Codex CLI
-Exec=/usr/local/bin/codedy-terminal --new-window "--title=Codex CLI" -x "/usr/local/bin/codedy-run codex"
+Name=Open Codex
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=Codex" -x "/usr/local/bin/codedy-run codex"
 
 [Desktop Action opencode]
 Name=Open OpenCode

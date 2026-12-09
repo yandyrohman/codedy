@@ -104,7 +104,7 @@ $SUDO systemctl enable --now codedy-status.timer
 $SUDO systemctl start codedy-status.service || true
 
 echo "==> AI CLIs for root (latest versions)"
-# Claude Code, Antigravity CLI, Codex CLI, OpenCode. Installed ones are skipped;
+# Claude Code, Antigravity, Codex, OpenCode. Installed ones are skipped;
 # UPDATE_CLIS=1 ./install.sh updates them all, SKIP_CLIS=1 skips this step.
 if [ "${SKIP_CLIS:-0}" = 1 ]; then
     echo "   Skipped (SKIP_CLIS=1)."

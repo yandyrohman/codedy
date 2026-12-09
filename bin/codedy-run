@@ -74,8 +74,8 @@ fi
 
 case "$cli" in
     claude) name="Claude Code" ;;
-    gemini) name="Antigravity CLI" ;;
-    codex) name="Codex CLI" ;;
+    gemini) name="Antigravity" ;;
+    codex) name="Codex" ;;
     opencode) name="OpenCode" ;;
     *) echo "Unknown CLI: $cli" >&2; exit 2 ;;
 esac

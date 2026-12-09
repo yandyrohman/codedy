@@ -24,7 +24,7 @@ import time
 STATUS_FILE = '/run/codedy/status.json'
 PREFS_FILE = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
                           'codedy', 'accounts.json')
-CLI_NAMES = {'claude': 'Claude Code', 'gemini': 'Antigravity CLI', 'codex': 'Codex CLI',
+CLI_NAMES = {'claude': 'Claude Code', 'gemini': 'Antigravity', 'codex': 'Codex',
              'opencode': 'OpenCode'}
 NO_USAGE = {'gemini': 'Usage not measured yet',
             'opencode': 'OpenCode does not report usage limits'}

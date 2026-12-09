@@ -42,8 +42,8 @@ USER_AGENT = 'codedy-status/1.0'
 
 CLIS = {
     'claude': {'name': 'Claude Code', 'bin': '/root/.local/bin/claude'},
-    'gemini': {'name': 'Antigravity CLI', 'bin': '/root/.local/bin/agy'},
-    'codex': {'name': 'Codex CLI', 'bin': 'codex'},
+    'gemini': {'name': 'Antigravity', 'bin': '/root/.local/bin/agy'},
+    'codex': {'name': 'Codex', 'bin': 'codex'},
     'opencode': {'name': 'OpenCode', 'bin': 'opencode'},
 }
 
@@ -393,7 +393,7 @@ def login_gemini(env, account, then_run):
         gemini_provider('')
     if then_run:
         return 0   # agy asks for the sign-in itself when it starts
-    print('Antigravity CLI opens and asks you to sign in with Google in Chrome.')
+    print('Antigravity opens and asks you to sign in with Google in Chrome.')
     print('If it is still signed in as someone else, type /logout and sign in again.')
     print('Once you are signed in, type /quit.\n')
     return run([binary('gemini')], env, cwd=env['HOME'])

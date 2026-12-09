@@ -7,8 +7,8 @@ Clicking the app icon opens the terminal straight away: the first tab asks which
 | CLI | Runs |
 |---|---|
 | **Claude Code** | `/root/.local/bin/claude` |
-| **Antigravity CLI** (Gemini) | `/root/.local/bin/agy` |
-| **Codex CLI** | `codex` (npm global) |
+| **Antigravity** (Gemini) | `/root/.local/bin/agy` |
+| **Codex** | `codex` (npm global) |
 | **OpenCode** | `opencode` (npm global) |
 
 ## Accounts
@@ -16,7 +16,7 @@ Clicking the app icon opens the terminal straight away: the first tab asks which
 Every CLI can have several accounts. Opening Codedy and opening a new tab show the same screen
 inside the tab, with three choices:
 
-1. **Code**: every account of every CLI (Claude Code, Codex CLI, Antigravity CLI, OpenCode),
+1. **Code**: every account of every CLI (Claude Code, Codex, Antigravity, OpenCode),
    grouped by CLI, with its usage bars. Pick one (↑↓ + Enter or 1–9) and the CLI starts.
 2. **Manage accounts**: every account, plus **Add … account** for each CLI (sign in in a private
    Chrome window, then it starts). Choose an account to open, rename, sign in again or remove it.
@@ -27,8 +27,8 @@ CLI as its title, with the account's email in small, dim text under it. The pick
 dashboard show each account's usage:
 
 - **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
-- **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
-- **Antigravity CLI**: the limits of its own `/usage` panel, per model group (Gemini, Claude/GPT):
+- **Codex**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
+- **Antigravity**: the limits of its own `/usage` panel, per model group (Gemini, Claude/GPT):
   weekly, plus 5-hour on paid tiers. Read with `agy -p /usage`, which uses no tokens.
 - **OpenCode** does not report usage limits; it shows the account only.
 
@@ -45,8 +45,8 @@ points the CLI at that folder:
 | CLI | Per-account setting | Shared with the default account |
 |---|---|---|
 | Claude Code | `CLAUDE_CONFIG_DIR` | `settings.json`, `CLAUDE.md`, skills, agents, commands, plugins, hooks; folder trust + MCP servers are copied once |
-| Codex CLI | `CODEX_HOME` | `config.toml`, `AGENTS.md`, prompts, skills, rules |
-| Antigravity CLI | `HOME` (a folder that links to root's files) | everything except the sign-in token and `settings.json` |
+| Codex | `CODEX_HOME` | `config.toml`, `AGENTS.md`, prompts, skills, rules |
+| Antigravity | `HOME` (a folder that links to root's files) | everything except the sign-in token and `settings.json` |
 | OpenCode | `XDG_DATA_HOME` (links to root's data) | everything except `auth.json` (provider sign-ins) |
 
 Usage of an account whose sign-in token has expired is shown as last measured; a window
@@ -109,8 +109,8 @@ The desktop mascot that used to come with this project (as Teman Ngoding) lives 
   `codedy-install-cli` (needs `curl` and `npm`; installed through apt when missing). A CLI that
   is still missing is offered again when you open it:
   - [Claude Code](https://claude.com/claude-code): `curl -fsSL https://claude.ai/install.sh | bash -s latest`
-  - Antigravity CLI: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
-  - Codex CLI: `npm install -g @openai/codex`
+  - Antigravity: `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  - Codex: `npm install -g @openai/codex`
   - OpenCode: `npm install -g opencode-ai`
 
 ## Install
@@ -135,10 +135,10 @@ window, so you can use an account other than the one your Chrome is signed in to
 as an account that is already added is refused.
 
 - **Claude Code**: `claude auth login`
-- **Antigravity CLI**: sign in with Google. The default account can use an API key from
+- **Antigravity**: sign in with Google. The default account can use an API key from
   [AI Studio](https://aistudio.google.com/apikey) instead (`/root/.gemini/.env` plus
   `"modelProvider": "gemini"` in `/root/.gemini/antigravity-cli/settings.json`).
-- **Codex CLI**: a ChatGPT account (`codex login`) or an OpenAI API key
+- **Codex**: a ChatGPT account (`codex login`) or an OpenAI API key
 - **OpenCode**: `opencode auth login` (choose the providers)
 
 ## Security

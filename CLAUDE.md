@@ -8,7 +8,7 @@ Everything in the repo itself (UI strings, comments, docs, commit messages) is i
 Codedy = an account dashboard (`bin/codedy-accounts`, Python + GTK4/libadwaita), an in-tab account
 picker (`bin/codedy-pick`, curses), a root
 helper (`bin/codedy-account`) and a vendored Ptyxis terminal (`terminal/`) for running Claude
-Code, Antigravity CLI (`agy`), Codex CLI and OpenCode as root with multiple accounts per CLI.
+Code, Antigravity (`agy`), Codex and OpenCode as root with multiple accounts per CLI.
 Formerly "Teman Ngoding" (GNOME mascot); the mascot code is kept on the `mascot` branch.
 No build step except the terminal; files are copied to system locations by `install.sh`.
 

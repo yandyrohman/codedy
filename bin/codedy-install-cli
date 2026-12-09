@@ -30,8 +30,8 @@ done
 name_of() {
     case "$1" in
         claude) echo "Claude Code" ;;
-        gemini) echo "Antigravity CLI" ;;
-        codex) echo "Codex CLI" ;;
+        gemini) echo "Antigravity" ;;
+        codex) echo "Codex" ;;
         opencode) echo "OpenCode" ;;
     esac
 }
