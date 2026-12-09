@@ -40,8 +40,10 @@ No build step except the terminal; files are copied to system locations by `inst
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
 - Startup and every new tab run the same thing: `codedy-run` with no CLI, which shows the curses
   picker `bin/codedy-pick` in the tab. Home screen: Code (every account of every CLI, grouped, with
-  5-hour/weekly bars) / Add account (pick a CLI → `CLI new`) / Plain terminal (`shell -`). It
-  writes "CLI ACCOUNT"; `codedy-run` then runs `codedy-account exec` (or `login … --then-run`).
+  5-hour/weekly bars, all aligned to one layout) / Manage accounts (every account + "Add <CLI>
+  account" → `CLI new`; per account Open, Rename… (labels in prefs), Sign in again → `CLI login:ID`,
+  Remove → `sudo codedy-account remove`) / Plain terminal (`shell -`). It writes "CLI ACCOUNT";
+  `codedy-run` then runs `codedy-account exec` (or `login … --then-run`).
   `codedy-run <cli>` (desktop actions) shows only that CLI's accounts. The dashboard's Open passes
   `--account` and skips the picker.
 - Tab title + account line: `codedy-run` (and `codedy-account login --then-run`) send OSC 666

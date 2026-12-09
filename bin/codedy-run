@@ -77,8 +77,12 @@ esac
 set_title "$name"
 
 # "new" from the picker = add an account, then open the CLI with it
+# "login:ID" = sign in to that account again, then open it
 if [ "$account" = new ]; then
     login=new
+    then_run=--then-run
+elif [ "${account#login:}" != "$account" ]; then
+    login="${account#login:}"
     then_run=--then-run
 fi
 

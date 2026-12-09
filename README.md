@@ -18,10 +18,11 @@ inside the tab, with three choices:
 
 1. **Code**: every account of every CLI (Claude Code, Codex CLI, Antigravity CLI, OpenCode),
    grouped by CLI, with its usage bars. Pick one (↑↓ + Enter or 1–9) and the CLI starts.
-2. **Add account**: choose a CLI, sign in (in a private Chrome window), and it starts.
+2. **Manage accounts**: every account, plus **Add … account** for each CLI (sign in in a private
+   Chrome window, then it starts). Choose an account to open, rename, sign in again or remove it.
 3. **Plain terminal**: your normal shell.
 
-Esc goes back, `a` adds an account, `d` opens the dashboard and `q` closes the tab. Each tab shows the
+Esc goes back, `d` opens the dashboard and `q` closes the tab. Each tab shows the
 CLI as its title, with the account's email in small, dim text under it. The picker and the
 dashboard show each account's usage:
 

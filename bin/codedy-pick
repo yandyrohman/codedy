@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Picker shown inside a terminal tab before a CLI starts.
 
-    codedy-pick OUT_FILE           Code (any account of any CLI) / Add account / Plain terminal;
+    codedy-pick OUT_FILE           Code (any account of any CLI) / Manage accounts / Plain terminal;
                                    writes "CLI ACCOUNT" to OUT_FILE ("shell -" = plain terminal,
-                                   ACCOUNT "new" = add an account)
+                                   ACCOUNT "new" = add an account, "login:ID" = sign in again)
     codedy-pick CLI OUT_FILE       choose an account of CLI only; writes "CLI ACCOUNT"
     codedy-pick CLI --list         prints the accounts once, without the interactive picker
     codedy-pick CLI --describe ID  prints a one-line description of an account
@@ -45,16 +45,20 @@ def load_prefs():
     return prefs
 
 
-def save_last(cli, account):
-    prefs = load_prefs()
-    if account not in ('new', '-'):
-        prefs['last'][cli] = account
-        prefs['last_pick'] = [cli, account]
+def save_prefs(prefs):
     os.makedirs(os.path.dirname(PREFS_FILE), exist_ok=True)
     tmp = PREFS_FILE + '.tmp'
     with open(tmp, 'w') as f:
         json.dump(prefs, f, indent=2)
     os.replace(tmp, PREFS_FILE)
+
+
+def save_last(cli, account):
+    prefs = load_prefs()
+    if account not in ('new', '-') and not account.startswith('login:'):
+        prefs['last'][cli] = account
+        prefs['last_pick'] = [cli, account]
+    save_prefs(prefs)
 
 
 def duration(seconds):
@@ -109,7 +113,7 @@ def title_of(cli, account, prefs):
     return 'Default account' if account['id'] == 'default' else f'Account {account["id"]}'
 
 
-def detail_of(cli, account, prefs):
+def detail_of(cli, account, prefs, usage_note=True):
     if account.get('signed_in') is None:
         return 'loading…'
     if not account.get('signed_in'):
@@ -123,8 +127,10 @@ def detail_of(cli, account, prefs):
         parts.append(account['auth'])
     if account.get('email') and account['email'] != title_of(cli, account, prefs):
         parts.append(account['email'])
-    if account.get('note'):
-        parts.append(account['note'])
+    note = account.get('note') or ''
+    # A failed refresh (rate limit, expired token) matters less while last values are shown
+    if note and (usage_note or not (note.startswith('Usage unavailable') or 'token expired' in note)):
+        parts.append(note)
     return ' · '.join(parts)
 
 
@@ -166,14 +172,23 @@ def print_list(cli):
 CLI_ORDER = ['claude', 'codex', 'gemini', 'opencode']
 HOME = [
     ('code', 'Code', 'Open Claude Code, Codex, Antigravity or OpenCode with one of your accounts'),
-    ('add', 'Add account', 'Sign in to another account of a CLI'),
+    ('manage', 'Manage accounts', 'Add, rename, sign in again or remove accounts'),
     ('shell', 'Plain terminal', 'A normal shell, as you'),
 ]
+ACTIONS = [
+    ('open', 'Open', 'Start the CLI with this account'),
+    ('rename', 'Rename…', 'The name Codedy shows for it (empty = its email)'),
+    ('signin', 'Sign in again', 'Sign in to this account again, then open it'),
+    ('remove', 'Remove', 'Sign out and forget this account'),
+]
+ACCOUNT_HELPER = '/usr/local/bin/codedy-account'
+INDENT = 7
 
 
 class Picker:
-    """Screens: home (Code / Add account / Plain terminal), every account to code with, and
-    the CLI to add an account to. Given a CLI, it starts on that CLI's accounts."""
+    """Screens: home (Code / Manage accounts / Plain terminal), every account to code with
+    ('code'), every account to manage plus "Add account" per CLI ('manage'), and what to do
+    with one account ('account'). Given a CLI, it starts on that CLI's accounts."""
 
     def __init__(self, screen, cli=None):
         self.screen = screen
@@ -183,6 +198,8 @@ class Picker:
         self.mtime = status_mtime()
         self.top = 0
         self.index = 0
+        self.target = None
+        self.message = ''
         self.screen_name = 'home'
         if cli:
             self.open_screen('code')
@@ -202,48 +219,66 @@ class Picker:
     def accounts(self, cli):
         return read_accounts(cli, self.status)[0]
 
+    def account(self, cli, account_id):
+        return next((a for a in self.accounts(cli) if a['id'] == account_id), None)
+
     def entry(self, cli):
         return (self.status.get('clis') or {}).get(cli) or {}
 
     def items(self):
         if self.screen_name == 'home':
             return [key for key, _, _ in HOME]
-        if self.screen_name == 'add':
-            return list(self.clis())
-        items = [(cli, a['id']) for cli in self.clis() for a in self.accounts(cli)]
-        if self.only:
-            items.append((self.only, 'new'))
+        if self.screen_name == 'account':
+            return [key for key, _, _ in ACTIONS]
+        items = []
+        for cli in self.clis():
+            items += [(cli, a['id']) for a in self.accounts(cli)
+                      if self.screen_name == 'manage' or a.get('signed_in') is not False
+                      or len(self.accounts(cli)) == 1]
+            if self.screen_name == 'manage' or self.only:
+                items.append((cli, 'new'))
         return items
 
-    def open_screen(self, name):
+    def open_screen(self, name, index=0):
         self.screen_name = name
         self.top = 0
+        self.message = ''
         items = self.items()
         if name == 'code':
             last = self.prefs.get('last_pick')
             last = tuple(last) if isinstance(last, list) else None
-            self.index = items.index(last) if last in items else 0
-        else:
-            self.index = 0
+            index = items.index(last) if last in items else 0
+        self.index = min(index, len(items) - 1)
 
     def back(self):
+        if self.screen_name == 'account':
+            target = self.target
+            self.open_screen('manage')
+            items = self.items()
+            self.index = items.index(target) if target in items else 0
+            return True
         if self.only or self.screen_name == 'home':
             return False
         came_from = self.screen_name
-        self.screen_name = 'home'
-        self.top = 0
-        self.index = [key for key, _, _ in HOME].index(came_from)
+        self.open_screen('home', [key for key, _, _ in HOME].index(came_from))
         return True
 
     def reload(self):
-        current = self.items()[self.index]
+        items = self.items()
+        current = items[self.index] if items else None
         self.prefs = load_prefs()
         self.status = read_status()
         self.mtime = status_mtime()
+        if self.screen_name == 'account' and not self.account(*self.target):
+            self.back()
+            return
         items = self.items()
-        self.index = items.index(current) if current in items else 0
+        self.index = items.index(current) if current in items else min(self.index, len(items) - 1)
 
     # ---- drawing ----
+
+    def width(self):
+        return self.screen.getmaxyx()[1]
 
     def put(self, y, x, text, attr=0):
         height, width = self.screen.getmaxyx()
@@ -262,30 +297,46 @@ class Picker:
             line.append((len(text) + 9, extra, curses.color_pair(4)))
         return line
 
-    def bar_line(self, x, label, percent, text, width=8):
-        filled = round(min(percent, 100) / 100 * BAR)
+    def add_line(self, i, cli):
+        selected = i == self.index
+        key = str(i + 1) if i < 9 else ' '
+        text = f'{"▸" if selected else " "} {key}  + Add {CLI_NAMES[cli]} account'
+        return [(2, text, curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
+
+    def bar_layout(self, usage):
+        """One layout for every bar on the screen, so they all line up: label column as wide
+        as the longest label, bar as long as the terminal allows (20-48 cells)."""
+        label_width = max([8] + [len(label) for rows in usage for label, _, _ in rows if label])
+        text_width = 8 + 19   # " 100%  " + "resets in 23h 59m" and a margin
+        bar = self.width() - 1 - INDENT - label_width - 2 - text_width
+        return label_width, max(20, min(48, bar))
+
+    def bar_line(self, label, percent, text, layout):
+        label_width, size = layout
+        filled = round(min(percent, 100) / 100 * size)
         color = curses.color_pair(1 if percent < 75 else 2 if percent < 90 else 3)
-        bar = x + width + 1
-        return [(x, f'{label:<{width}}', curses.A_DIM), (bar, '█' * filled, color),
-                (bar + filled, '░' * (BAR - filled), curses.A_DIM),
-                (bar + 1 + BAR, f'{percent:3.0f}%  {text}', 0)]
+        x = INDENT + label_width + 2
+        return [(INDENT, label, curses.A_DIM), (x, '━' * filled, color | curses.A_BOLD),
+                (x + filled, '━' * (size - filled), curses.A_DIM),
+                (x + size + 1, f'{percent:4.0f}%', 0), (x + size + 8, text, curses.A_DIM)]
 
     def blocks(self):
         items = self.items()
         out = []
         if self.screen_name == 'home':
             for i, (key, name, about) in enumerate(HOME):
-                out.append([self.heading(i, name), [(7, about, curses.A_DIM)]])
+                out.append([self.heading(i, name), [(INDENT, about, curses.A_DIM)]])
             return out
-        if self.screen_name == 'add':
-            for i, cli in enumerate(items):
-                count = sum(1 for a in self.accounts(cli) if a.get('signed_in'))
-                about = f'{count} account' + ('' if count == 1 else 's') + ' signed in'
-                if not self.entry(cli).get('installed', True):
-                    about = 'not installed; it is installed first'
-                out.append([self.heading(i, CLI_NAMES[cli]), [(7, about, curses.A_DIM)]])
+        if self.screen_name == 'account':
+            for i, (key, name, about) in enumerate(ACTIONS):
+                attr = curses.color_pair(3) if key == 'remove' else curses.A_DIM
+                out.append([self.heading(i, name), [(INDENT, about, attr)]])
             return out
         last = self.prefs.get('last_pick')
+        show_usage = self.screen_name == 'code'
+        usage = {item: usage_lines(item[0], self.account(*item))
+                 for item in items if item[1] != 'new'} if show_usage else {}
+        layout = self.bar_layout(list(usage.values()))
         previous_cli = None
         for i, (cli, account_id) in enumerate(items):
             lines = []
@@ -293,26 +344,23 @@ class Picker:
                 lines.append([(2, CLI_NAMES[cli].upper(), curses.color_pair(4) | curses.A_BOLD)])
                 previous_cli = cli
             if account_id == 'new':
-                selected = i == self.index
-                lines.append([(2, f'{"▸" if selected else " "} +  Add account…',
-                               curses.A_BOLD | (curses.A_REVERSE if selected else 0))])
+                lines.append(self.add_line(i, cli))
                 out.append(lines)
                 continue
-            account = next(a for a in self.accounts(cli) if a['id'] == account_id)
-            extra = 'last used' if last == [cli, account_id] else None
+            account = self.account(cli, account_id)
+            extra = 'last used' if show_usage and last == [cli, account_id] else None
             lines.append(self.heading(i, title_of(cli, account, self.prefs), extra))
-            detail = detail_of(cli, account, self.prefs)
+            detail = detail_of(cli, account, self.prefs,
+                               usage_note=show_usage and not usage.get((cli, account_id)))
             if not self.entry(cli).get('installed', True):
                 detail = 'not installed; it is installed first'
             if detail:
-                lines.append([(7, detail, curses.A_DIM)])
-            usage = usage_lines(cli, account)
-            width = max([8] + [len(label) for label, _, _ in usage if label])
-            for label, percent, text in usage:
+                lines.append([(INDENT, detail, curses.A_DIM)])
+            for label, percent, text in usage.get((cli, account_id), []):
                 if label is None:
-                    lines.append([(7, text, curses.A_DIM)])
+                    lines.append([(INDENT, text, curses.A_DIM)])
                 else:
-                    lines.append(self.bar_line(7, label, percent, text, width))
+                    lines.append(self.bar_line(label, percent, text, layout))
             out.append(lines)
         return out
 
@@ -322,15 +370,19 @@ class Picker:
         if self.screen_name == 'home':
             title = 'Codedy'
             keys = '↑↓ move · Enter choose · 1-3 pick · d dashboard · q close'
-        elif self.screen_name == 'add':
-            title = 'Add account · which CLI?'
+        elif self.screen_name == 'manage':
+            title = 'Manage accounts'
+            keys = '↑↓ move · Enter choose · Del remove · n rename · Esc back · q close'
+        elif self.screen_name == 'account':
+            cli, account_id = self.target
+            title = f'{CLI_NAMES[cli]} · {title_of(cli, self.account(cli, account_id), self.prefs)}'
             keys = '↑↓ move · Enter choose · Esc back · q close'
         else:
             title = f'{CLI_NAMES[self.only]} · which account?' if self.only else 'Code · which account?'
-            keys = ('↑↓ move · Enter open · 1-9 pick · a add account · '
-                    + ('' if self.only else 'Esc back · ') + 'r refresh · q close')
+            keys = ('↑↓ move · Enter open · 1-9 pick · '
+                    + ('a add account · ' if self.only else 'Esc back · ') + 'r refresh · q close')
         self.put(1, 2, title, curses.A_BOLD)
-        if self.screen_name != 'home':
+        if self.screen_name == 'code':
             self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
         blocks = self.blocks()
         # Scroll so the selected choice stays visible
@@ -350,10 +402,106 @@ class Picker:
                 if 0 <= row < area:
                     for x, text, attr in segments:
                         self.put(4 + row, x, text, attr)
+        if self.message:
+            self.put(height - 2, 2, self.message, curses.color_pair(2))
         self.put(height - 1, 2, keys, curses.A_DIM)
         self.screen.refresh()
 
+    # ---- prompts ----
+
+    def ask(self, prompt, initial=''):
+        """A one-line text field at the bottom; None when cancelled with Esc."""
+        height, width = self.screen.getmaxyx()
+        text = initial
+        curses.curs_set(1)
+        self.screen.timeout(-1)
+        try:
+            while True:
+                self.put(height - 2, 2, ' ' * (width - 4))
+                self.put(height - 2, 2, prompt + text, curses.A_BOLD)
+                self.screen.move(height - 2, min(width - 2, 2 + len(prompt) + len(text)))
+                key = self.screen.get_wch()
+                if key in ('\n', '\r', curses.KEY_ENTER):
+                    return text.strip()
+                if key == '\x1b':
+                    return None
+                if key in (curses.KEY_BACKSPACE, '\x7f', '\b'):
+                    text = text[:-1]
+                elif key == '\x15':   # Ctrl+U
+                    text = ''
+                elif isinstance(key, str) and key.isprintable():
+                    text += key
+        finally:
+            curses.curs_set(0)
+            self.screen.timeout(1000)
+
+    def confirm(self, prompt):
+        height, width = self.screen.getmaxyx()
+        self.put(height - 2, 2, ' ' * (width - 4))
+        self.put(height - 2, 2, prompt + ' [y/N] ', curses.color_pair(3) | curses.A_BOLD)
+        self.screen.timeout(-1)
+        try:
+            return self.screen.getch() in (ord('y'), ord('Y'))
+        finally:
+            self.screen.timeout(1000)
+
+    def rename(self, cli, account_id):
+        account = self.account(cli, account_id)
+        key = f'{cli}/{account_id}'
+        name = self.ask('Name (empty = email): ', self.prefs['labels'].get(key, ''))
+        if name is None:
+            return
+        prefs = load_prefs()
+        if name and name != (account.get('email') or ''):
+            prefs['labels'][key] = name
+        else:
+            prefs['labels'].pop(key, None)
+        save_prefs(prefs)
+        self.prefs = prefs
+        self.message = 'Renamed.'
+
+    def remove(self, cli, account_id):
+        name = title_of(cli, self.account(cli, account_id), self.prefs)
+        if not self.confirm(f'Remove {name} from {CLI_NAMES[cli]}? It is signed out.'):
+            self.message = ''
+            return False
+        # sudo may ask for the password: leave curses for a moment
+        curses.def_prog_mode()
+        curses.endwin()
+        print(f'\nRemoving {name}…')
+        result = subprocess.run(['sudo', ACCOUNT_HELPER, 'remove', cli, account_id], check=False)
+        curses.reset_prog_mode()
+        self.screen.clear()
+        if result.returncode != 0:
+            self.message = f'Could not remove {name}.'
+            return False
+        prefs = load_prefs()
+        prefs['labels'].pop(f'{cli}/{account_id}', None)
+        if prefs.get('last_pick') == [cli, account_id]:
+            prefs.pop('last_pick')
+        save_prefs(prefs)
+        self.status = read_status()
+        self.prefs = prefs
+        self.mtime = status_mtime()
+        self.message = f'Removed {name}.'
+        return True
+
     # ---- input ----
+
+    def act(self, action):
+        """Handle an action on the account in self.target; (cli, account) when done."""
+        cli, account_id = self.target
+        if action == 'open':
+            return (cli, account_id)
+        if action == 'signin':
+            return (cli, f'login:{account_id}')
+        if action == 'rename':
+            self.rename(cli, account_id)
+        elif action == 'remove' and self.remove(cli, account_id):
+            message = self.message
+            self.back()
+            self.message = message
+        return None
 
     def choose(self, item):
         """(cli, account) when done, None to stay in the picker."""
@@ -362,8 +510,12 @@ class Picker:
                 return ('shell', '-')
             self.open_screen(item)
             return None
-        if self.screen_name == 'add':
-            return (item, 'new')
+        if self.screen_name == 'account':
+            return self.act(item)
+        if self.screen_name == 'manage' and item[1] != 'new':
+            self.target = item
+            self.open_screen('account')
+            return None
         return item
 
     def run(self):
@@ -376,21 +528,24 @@ class Picker:
                     self.reload()
                 continue
             items = self.items()
+            item = items[self.index] if items else None
             result = None
             if key in (curses.KEY_UP, ord('k')):
                 self.index = (self.index - 1) % len(items)
             elif key in (curses.KEY_DOWN, ord('j'), 9):
                 self.index = (self.index + 1) % len(items)
             elif key in (10, 13, curses.KEY_ENTER, ord(' '), curses.KEY_RIGHT):
-                result = self.choose(items[self.index])
+                result = self.choose(item)
             elif ord('1') <= key <= ord('9') and key - ord('1') < len(items):
                 self.index = key - ord('1')
                 result = self.choose(items[self.index])
-            elif key in (ord('a'), ord('+')) and self.screen_name == 'code':
-                if self.only:
-                    result = (self.only, 'new')
-                else:
-                    self.open_screen('add')
+            elif key in (ord('a'), ord('+')) and self.only:
+                result = (self.only, 'new')
+            elif key in (curses.KEY_DC, ord('x')) and self.screen_name == 'manage' and item[1] != 'new':
+                self.target = item
+                self.remove(*item)
+            elif key == ord('n') and self.screen_name == 'manage' and item[1] != 'new':
+                self.rename(*item)
             elif key == ord('r'):
                 refresh_status()
             elif key == ord('d'):
