@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Account picker shown inside a terminal tab before a CLI starts.
+
+    codedy-pick CLI OUT_FILE     writes the chosen account id ("new" = add one) to OUT_FILE
+    codedy-pick CLI --list       prints the accounts once, without the interactive picker
+    codedy-pick CLI --describe ID  prints a one-line description of an account
+
+Exits 1 when closed without a choice. Runs as the desktop user; reads
+/run/codedy/status.json and the names/last-used choices in ~/.config/codedy/accounts.json.
+"""
+
+import curses
+import json
+import os
+import subprocess
+import sys
+import time
+
+STATUS_FILE = '/run/codedy/status.json'
+PREFS_FILE = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'),
+                          'codedy', 'accounts.json')
+CLI_NAMES = {'claude': 'Claude Code', 'gemini': 'Antigravity CLI', 'codex': 'Codex CLI',
+             'opencode': 'OpenCode'}
+NO_USAGE = {'gemini': 'Antigravity does not report usage limits',
+            'opencode': 'OpenCode does not report usage limits'}
+BAR = 20
+
+
+def load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def load_prefs():
+    prefs = load_json(PREFS_FILE) or {}
+    prefs.setdefault('labels', {})
+    prefs.setdefault('last', {})
+    return prefs
+
+
+def save_last(cli, account):
+    prefs = load_prefs()
+    prefs['last'][cli] = account
+    os.makedirs(os.path.dirname(PREFS_FILE), exist_ok=True)
+    tmp = PREFS_FILE + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(prefs, f, indent=2)
+    os.replace(tmp, PREFS_FILE)
+
+
+def duration(seconds):
+    seconds = max(0, int(seconds))
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes = rest // 60
+    if days:
+        return f'{days}d {hours}h'
+    if hours:
+        return f'{hours}h {minutes}m'
+    return f'{max(minutes, 1)}m'
+
+
+def ago(timestamp):
+    if not timestamp:
+        return 'not yet'
+    seconds = time.time() - timestamp
+    return 'just now' if seconds < 60 else f'{duration(seconds)} ago'
+
+
+def refresh_status():
+    subprocess.run(['systemctl', 'start', '--no-block', 'codedy-status.service'],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def read_accounts(cli):
+    status = load_json(STATUS_FILE) or {}
+    entry = (status.get('clis') or {}).get(cli) or {}
+    accounts = entry.get('accounts') or [{'id': 'default', 'signed_in': None}]
+    return accounts, status.get('updated_at'), status_mtime()
+
+
+def status_mtime():
+    try:
+        return os.path.getmtime(STATUS_FILE)
+    except OSError:
+        return 0
+
+
+def title_of(cli, account, prefs):
+    label = prefs['labels'].get(f'{cli}/{account["id"]}')
+    if label:
+        return label
+    for key in ('email', 'name'):
+        if account.get(key):
+            return account[key]
+    return 'Default account' if account['id'] == 'default' else f'Account {account["id"]}'
+
+
+def detail_of(cli, account, prefs):
+    if account.get('signed_in') is None:
+        return 'loading…'
+    if not account.get('signed_in'):
+        return 'not signed in; the CLI asks you to sign in'
+    parts = []
+    if account.get('plan'):
+        parts.append(str(account['plan']).replace('_', ' ').title())
+    if account.get('organization') and 'Organization' not in account['organization']:
+        parts.append(account['organization'])
+    if account.get('auth') and account['auth'] not in parts:
+        parts.append(account['auth'])
+    if account.get('email') and account['email'] != title_of(cli, account, prefs):
+        parts.append(account['email'])
+    if account.get('note'):
+        parts.append(account['note'])
+    return ' · '.join(parts)
+
+
+def usage_lines(cli, account):
+    """[(label, percent, text)] for each limit window, or a single note."""
+    windows = account.get('usage') or []
+    if not windows:
+        if account.get('signed_in') and cli in NO_USAGE:
+            return [(None, None, NO_USAGE[cli])]
+        return []
+    now = time.time()
+    out = []
+    for window in windows:
+        percent = float(window.get('percent') or 0)
+        resets = window.get('resets_at')
+        if resets and resets <= now:
+            percent, text = 0.0, 'reset'
+        else:
+            text = f'resets in {duration(resets - now)}' if resets else ''
+        out.append((window.get('label') or 'Limit', percent, text))
+    return out
+
+
+def print_list(cli):
+    prefs = load_prefs()
+    accounts, updated, _ = read_accounts(cli)
+    print(f'{CLI_NAMES[cli]} accounts (usage updated {ago(updated)}):')
+    for n, account in enumerate(accounts, 1):
+        print(f'  {n}. {title_of(cli, account, prefs)}  [{detail_of(cli, account, prefs)}]')
+        for label, percent, text in usage_lines(cli, account):
+            if label is None:
+                print(f'       {text}')
+            else:
+                filled = round(min(percent, 100) / 100 * BAR)
+                print(f'       {label:<8} {"█" * filled}{"░" * (BAR - filled)} {percent:3.0f}%  {text}')
+    print('  +. Add account')
+
+
+class Picker:
+    def __init__(self, screen, cli):
+        self.screen = screen
+        self.cli = cli
+        self.prefs = load_prefs()
+        self.accounts, self.updated, self.mtime = read_accounts(cli)
+        last = self.prefs['last'].get(cli)
+        ids = [a['id'] for a in self.accounts]
+        self.index = ids.index(last) if last in ids else 0
+        self.top = 0
+        curses.curs_set(0)
+        curses.use_default_colors()
+        for pair, color in ((1, curses.COLOR_GREEN), (2, curses.COLOR_YELLOW), (3, curses.COLOR_RED),
+                            (4, curses.COLOR_CYAN)):
+            curses.init_pair(pair, color, -1)
+        screen.keypad(True)
+        screen.timeout(1000)
+
+    def items(self):
+        return [a['id'] for a in self.accounts] + ['new']
+
+    def put(self, y, x, text, attr=0):
+        height, width = self.screen.getmaxyx()
+        if 0 <= y < height and x < width - 1:
+            try:
+                self.screen.addnstr(y, x, text, width - 1 - x, attr)
+            except curses.error:
+                pass
+
+    def block(self, i, item):
+        """Lines of one choice: (x, text, attr) per line, as a list of segment lists."""
+        selected = i == self.index
+        mark = '▸' if selected else ' '
+        key = str(i + 1) if i < 9 else ' '
+        if item == 'new':
+            attr = curses.A_BOLD | (curses.A_REVERSE if selected else 0)
+            return [[(1, f'{mark} +  Add account…', attr)]]
+        account = self.accounts[i]
+        name = title_of(self.cli, account, self.prefs)
+        head = [(1, f'{mark} {key}  {name}', curses.A_BOLD | (curses.A_REVERSE if selected else 0))]
+        if account['id'] == self.prefs['last'].get(self.cli):
+            head.append((len(name) + 8, 'last used', curses.color_pair(4)))
+        lines = [head]
+        detail = detail_of(self.cli, account, self.prefs)
+        if detail:
+            lines.append([(6, detail, curses.A_DIM)])
+        for label, percent, text in usage_lines(self.cli, account):
+            if label is None:
+                lines.append([(6, text, curses.A_DIM)])
+                continue
+            filled = round(min(percent, 100) / 100 * BAR)
+            color = curses.color_pair(1 if percent < 75 else 2 if percent < 90 else 3)
+            lines.append([(6, f'{label:<8}', curses.A_DIM),
+                          (15, '█' * filled, color),
+                          (15 + filled, '░' * (BAR - filled), curses.A_DIM),
+                          (16 + BAR, f'{percent:3.0f}%  {text}', 0)])
+        return lines
+
+    def draw(self):
+        self.screen.erase()
+        height, width = self.screen.getmaxyx()
+        self.put(1, 2, f'{CLI_NAMES[self.cli]} · which account?', curses.A_BOLD)
+        self.put(2, 2, f'Usage updated {ago(self.updated)}', curses.A_DIM)
+        blocks = [self.block(i, item) for i, item in enumerate(self.items())]
+        # Scroll so the selected choice stays visible
+        area = max(1, height - 6)
+        starts, y = [], 0
+        for b in blocks:
+            starts.append(y)
+            y += len(b) + 1
+        sel_start, sel_end = starts[self.index], starts[self.index] + len(blocks[self.index])
+        if sel_start < self.top:
+            self.top = sel_start
+        elif sel_end > self.top + area:
+            self.top = sel_end - area
+        for b, start in zip(blocks, starts):
+            for n, segments in enumerate(b):
+                row = start + n - self.top
+                if 0 <= row < area:
+                    for x, text, attr in segments:
+                        self.put(4 + row, x, text, attr)
+        self.put(height - 1, 2, '↑↓ move · Enter open · 1-9 pick · a add account · '
+                 'd dashboard · r refresh · q close', curses.A_DIM)
+        self.screen.refresh()
+
+    def reload(self):
+        current = self.items()[self.index]
+        self.prefs = load_prefs()
+        self.accounts, self.updated, self.mtime = read_accounts(self.cli)
+        items = self.items()
+        self.index = items.index(current) if current in items else 0
+
+    def run(self):
+        refresh_status()
+        while True:
+            self.draw()
+            key = self.screen.getch()
+            if key == -1:
+                if status_mtime() != self.mtime:
+                    self.reload()
+                continue
+            items = self.items()
+            if key in (curses.KEY_UP, ord('k')):
+                self.index = (self.index - 1) % len(items)
+            elif key in (curses.KEY_DOWN, ord('j'), 9):
+                self.index = (self.index + 1) % len(items)
+            elif key in (10, 13, curses.KEY_ENTER, ord(' ')):
+                return items[self.index]
+            elif ord('1') <= key <= ord('9') and key - ord('1') < len(items) - 1:
+                return items[key - ord('1')]
+            elif key in (ord('a'), ord('+')):
+                return 'new'
+            elif key == ord('r'):
+                refresh_status()
+            elif key == ord('d'):
+                subprocess.Popen(['/usr/local/bin/codedy-accounts'], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+            elif key in (ord('q'), 27):
+                return None
+            elif key == curses.KEY_RESIZE:
+                pass
+
+
+def describe(cli, account_id):
+    prefs = load_prefs()
+    accounts, _, _ = read_accounts(cli)
+    for account in accounts:
+        if account['id'] == account_id:
+            detail = detail_of(cli, account, prefs)
+            name = title_of(cli, account, prefs)
+            return f'{name} ({detail})' if detail and account.get('signed_in') else name
+    return 'Default account' if account_id == 'default' else f'account {account_id}'
+
+
+def main(argv):
+    if len(argv) == 4 and argv[2] == '--describe' and argv[1] in CLI_NAMES:
+        print(describe(argv[1], argv[3]))
+        return 0
+    if len(argv) != 3 or argv[1] not in CLI_NAMES:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    cli, out = argv[1], argv[2]
+    if out == '--list':
+        print_list(cli)
+        return 0
+    os.environ.setdefault('ESCDELAY', '25')
+    try:
+        choice = curses.wrapper(lambda screen: Picker(screen, cli).run())
+    except KeyboardInterrupt:
+        choice = None
+    if not choice:
+        return 1
+    if choice != 'new':
+        save_last(cli, choice)
+    with open(out, 'w') as f:
+        f.write(choice)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

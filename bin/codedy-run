@@ -2,12 +2,13 @@
 # Run an AI CLI as root, signed in as one of its Codedy accounts:
 #   codedy-run CLI [--account ID] [ARGS...]      CLI = claude | gemini | codex | opencode
 #   codedy-run CLI --login ID|new [--then-run]   sign in (new = add an account)
-# The terminal tabs and the Codedy account picker start CLIs through this script.
+# Without --account the tab first shows the account picker (codedy-pick), even with
+# one account. The terminal's new-tab menu, the launcher and the dashboard start CLIs here.
 # Sign-in pages opened by a CLI go to the desktop user's Chrome (lib/open-in-user-chrome).
 
 cli="${1:-claude}"
 shift
-account=default
+account=
 login=
 then_run=
 while [ $# -gt 0 ]; do
@@ -29,12 +30,6 @@ esac
 
 cd "$HOME" 2>/dev/null || cd /
 
-# "new" from the account picker = add an account, then open the CLI with it
-if [ "$account" = new ]; then
-    login=new
-    then_run=--then-run
-fi
-
 pause() {
     echo
     read -rp "$1 Press Enter to close..."
@@ -52,6 +47,25 @@ if ! sudo /usr/local/bin/codedy-install-cli --check "$cli"; then
         exit 1
     fi
     echo
+fi
+
+# No account given: choose one inside this tab ("pick" comes from terminals built before this)
+[ "$account" = pick ] && account=
+if [ -z "$login" ] && [ -z "$account" ]; then
+    choice="$(mktemp)"
+    if ! /usr/local/bin/codedy-pick "$cli" "$choice"; then
+        rm -f "$choice"
+        exit 0
+    fi
+    account="$(cat "$choice")"
+    rm -f "$choice"
+    clear
+fi
+
+# "new" from the account picker = add an account, then open the CLI with it
+if [ "$account" = new ]; then
+    login=new
+    then_run=--then-run
 fi
 
 as_root() {
@@ -72,6 +86,8 @@ if [ -n "$login" ]; then
     exit "$status"
 fi
 
+label="$(/usr/local/bin/codedy-pick "$cli" --describe "$account" 2>/dev/null)"
+echo "▶ Opening $name as ${label:-$account}"
 as_root exec "$cli" "$account" -- "$@"
 status=$?
 if [ "$status" -ne 0 ]; then

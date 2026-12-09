@@ -14,19 +14,19 @@ Actions=claude;gemini;codex;opencode;accounts;
 
 [Desktop Action claude]
 Name=Open Claude Code
-Exec=/usr/local/bin/codedy-accounts --pick claude
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=Claude Code" -x "/usr/local/bin/codedy-run claude"
 
 [Desktop Action gemini]
 Name=Open Antigravity CLI
-Exec=/usr/local/bin/codedy-accounts --pick gemini
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=Antigravity CLI" -x "/usr/local/bin/codedy-run gemini"
 
 [Desktop Action codex]
 Name=Open Codex CLI
-Exec=/usr/local/bin/codedy-accounts --pick codex
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=Codex CLI" -x "/usr/local/bin/codedy-run codex"
 
 [Desktop Action opencode]
 Name=Open OpenCode
-Exec=/usr/local/bin/codedy-accounts --pick opencode
+Exec=/usr/local/bin/codedy-terminal --new-window "--title=OpenCode" -x "/usr/local/bin/codedy-run opencode"
 
 [Desktop Action accounts]
 Name=Accounts

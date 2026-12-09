@@ -11,8 +11,10 @@ Codedy opens AI coding CLIs as root in its own terminal, signed in with the acco
 
 ## Accounts
 
-Every CLI can have several accounts. Opening a CLI always shows an account picker first,
-even with a single account, with each account's usage:
+Every CLI can have several accounts. A new tab for a CLI always shows an account picker
+inside the tab first, even with a single account (↑↓ + Enter or 1–9 to choose, `a` adds an
+account, `d` opens the dashboard, `q` closes the tab). The tab then prints which account it
+opened with. The picker and the dashboard show each account's usage:
 
 - **Claude Code**: 5-hour and weekly limits (plus the weekly Opus/Sonnet limits when the plan has them).
 - **Codex CLI**: the windows ChatGPT reports for the plan (5-hour and weekly; Go plans have a monthly one).
@@ -45,8 +47,8 @@ id and settings (`io.github.yandyrohman.Codedy`). The system Ptyxis is left unto
 Windows opened by Codedy start **maximized**, with the toolbar and tabs visible.
 Set `CODEDY_MAXIMIZE=0` to open normal-sized windows instead.
 
-- **New tab = choose a CLI, then an account.** The **+** button (or `Ctrl+Shift+T`, or ☰ →
-  **New Tab…**) lists Claude Code, Antigravity CLI, Codex CLI, OpenCode and **Plain Terminal**
+- **New tab = choose a CLI, then an account inside the tab.** The **+** button (or `Ctrl+Shift+T`,
+  or ☰ → **New Tab…**) lists Claude Code, Antigravity CLI, Codex CLI, OpenCode and **Plain Terminal**
   (the user's shell). The ▾ next to it keeps Ptyxis' profiles and containers. ☰ → **Accounts…**
   opens the dashboard.
 - **Per-tab theme.** ☰ → **Tab Theme…** (or the palette in Preferences) and the
@@ -64,7 +66,8 @@ Changes against upstream: `git diff ce6c5a7 -- terminal/` (the commit that vendo
 
 | Path | What | Installed to |
 |---|---|---|
-| `bin/codedy-accounts` | Dashboard and account picker (GTK4/libadwaita, runs as the user) | `/usr/local/bin/` |
+| `bin/codedy-accounts` | Account dashboard (GTK4/libadwaita, runs as the user) | `/usr/local/bin/` |
+| `bin/codedy-pick` | Account picker shown inside a tab before a CLI starts (curses) | `/usr/local/bin/` |
 | `bin/codedy-account` | Root helper: run a CLI as an account, sign in, remove, collect status | `/usr/local/bin/` |
 | `bin/codedy-run` | Started inside a terminal tab: installs a missing CLI, then runs it through `sudo codedy-account` | `/usr/local/bin/` |
 | `bin/codedy-terminal` | Opens the Codedy terminal (falls back to the system `ptyxis`) | `/usr/local/bin/` |
@@ -111,7 +114,9 @@ name filled in, and builds the terminal.
 ## Signing in
 
 Use **Add account** (or **Sign In Again…**) in the dashboard, or **Add account…** in the picker.
-A terminal opens with the CLI's own sign-in, whose page opens in your Chrome:
+The CLI's own sign-in runs in a terminal and its page opens in a private (Incognito) Chrome
+window, so you can use an account other than the one your Chrome is signed in to. Signing in
+as an account that is already added is refused.
 
 - **Claude Code**: `claude auth login`
 - **Antigravity CLI**: sign in with Google. The default account can use an API key from

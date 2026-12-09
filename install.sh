@@ -85,7 +85,7 @@ fi
 
 echo "==> System files (${SUDO:-root})"
 $SUDO install -m 755 bin/codedy-run bin/codedy-terminal bin/codedy-install-cli \
-    bin/codedy-account bin/codedy-accounts /usr/local/bin/
+    bin/codedy-account bin/codedy-accounts bin/codedy-pick /usr/local/bin/
 $SUDO install -d -m 755 /usr/local/lib/codedy/bin
 # These scripts name the desktop user; use the one installing
 sed "s|:-yandi}|:-$TARGET_USER}|" lib/open-in-user-chrome \

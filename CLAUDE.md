@@ -5,7 +5,8 @@ Everything in the repo itself (UI strings, comments, docs, commit messages) is i
 
 ## What this is
 
-Codedy = an account dashboard/picker (`bin/codedy-accounts`, Python + GTK4/libadwaita), a root
+Codedy = an account dashboard (`bin/codedy-accounts`, Python + GTK4/libadwaita), an in-tab account
+picker (`bin/codedy-pick`, curses), a root
 helper (`bin/codedy-account`) and a vendored Ptyxis terminal (`terminal/`) for running Claude
 Code, Antigravity CLI (`agy`), Codex CLI and OpenCode as root with multiple accounts per CLI.
 Formerly "Teman Ngoding" (GNOME mascot); the mascot code is kept on the `mascot` branch.
@@ -33,13 +34,16 @@ No build step except the terminal; files are copied to system locations by `inst
 - CLI ids `claude`, `gemini`, `codex`, `opencode` appear in `CLIS` of `bin/codedy-account` and
   `bin/codedy-accounts`, the `case` in `bin/codedy-run` / `bin/codedy-install-cli`, the desktop
   actions, and the terminal's new-tab picker (`codedy_clis` in `ptyxis-window.c` + `new_cli_menu`
-  in `ptyxis-window.ui`). Adding a CLI = change all of these.
+  in `ptyxis-window.ui`). Adding a CLI = change all of these (and `CLI_NAMES` in `bin/codedy-pick`).
 - Accounts: `default` = root's normal config; extra accounts in `/root/.codedy/accounts/<cli>/<id>/`
   (6 hex chars), see `prepare()` in `bin/codedy-account` for the env var / overlay per CLI. Overlays
   are symlinks back to root's files and are refreshed on every launch. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
-- New tab flow: `win.new-cli-tab(s)` spawns `codedy-accounts --pick <cli> --print`; the printed id
-  becomes `codedy-run <cli> --account <id>` (`new` = sign in to a new account, then run).
+- New tab flow: `win.new-cli-tab(s)` opens a tab running `codedy-run <cli>`; without `--account` it
+  shows the curses picker `bin/codedy-pick` inside the tab first (always, even with one account),
+  then runs `codedy-account exec` (`new` = sign in to a new account, then run). The dashboard's
+  Open passes `--account` and skips the picker. Test the picker with `codedy-pick <cli> --list`, or
+  with finite keys through `script` (keypad mode: Down = `ESC O B`); never with `/dev/zero`.
 - Usage: Claude via `https://api.anthropic.com/api/oauth/usage`, Codex via
   `https://chatgpt.com/backend-api/wham/usage` (fallback: `rate_limits` in Codex session logs).
   Tokens are never refreshed by Codedy (that could sign a running CLI out); expired = last measured
@@ -90,7 +94,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
 rm -rf ~/.local/share/applications/io.github.yandyrohman.Codedy{,.Accounts}.desktop \
        ~/.local/share/icons/hicolor/scalable/apps/codedy.svg ~/.config/codedy
 sudo systemctl disable --now codedy-status.timer
-sudo rm -rf /usr/local/bin/codedy-{run,terminal,install-cli,account,accounts} \
+sudo rm -rf /usr/local/bin/codedy-{run,terminal,install-cli,account,accounts,pick} \
             /usr/local/lib/codedy /run/codedy /var/lib/codedy \
             /etc/systemd/system/codedy-status.{service,timer} \
             /etc/polkit-1/rules.d/49-codedy-status.rules

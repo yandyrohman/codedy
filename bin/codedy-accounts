@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Codedy accounts: the dashboard and the account picker.
+"""Codedy accounts: the dashboard of every CLI, its accounts and their usage.
 
-    codedy-accounts                      dashboard: every CLI, its accounts and their usage
-    codedy-accounts --pick CLI           pick an account, then open CLI in a Codedy terminal
-    codedy-accounts --pick CLI --print   pick an account and print its id (used by the terminal's
-                                         new-tab menu); prints nothing when closed
+    codedy-accounts
+
+Choosing an account before a CLI starts happens inside the terminal tab (bin/codedy-pick).
 
 Runs as the desktop user. Account data comes from /run/codedy/status.json, written by
 `codedy-account status` (root, codedy-status.timer). Signing in runs in a Codedy terminal
@@ -347,7 +346,7 @@ class Dashboard(Adw.ApplicationWindow):
         status = load_status()
         page = Adw.PreferencesPage()
         page.set_description('Accounts the AI CLIs use when Codedy opens them as root. '
-                             'Opening a CLI always asks which account to use.')
+                             'A new tab always asks which account to use.')
         clis = (status or {}).get('clis') or {}
         for cli, name in CLIS:
             page.add(self.cli_group(cli, clis.get(cli) or fallback_cli(cli)))
@@ -486,109 +485,9 @@ class Dashboard(Adw.ApplicationWindow):
         dialog.present(self)
 
 
-# ---- picker ----
-
-class Picker(Adw.ApplicationWindow):
-    def __init__(self, app, cli, print_only):
-        super().__init__(application=app, title=f'Open {CLI_NAMES[cli]}', default_width=520,
-                         default_height=-1, resizable=False)
-        self.cli = cli
-        self.print_only = print_only
-        self.prefs = load_prefs()
-        self.chosen = False
-
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        manage = Gtk.Button(icon_name='system-users-symbolic', tooltip_text='Manage accounts')
-        manage.connect('clicked', lambda *_: spawn([sys.argv[0]]))
-        header.pack_end(manage)
-        view.add_top_bar(header)
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=6,
-                            margin_bottom=18, margin_start=18, margin_end=18)
-        view.set_content(self.body)
-        self.set_content(view)
-        self.list = None
-
-        keys = Gtk.EventControllerKey()
-        keys.connect('key-pressed', self._key)
-        self.add_controller(keys)
-
-        self.watcher = StatusWatcher(self.reload)
-        self.reload()
-        self.watcher.refresh()
-
-    def _key(self, _c, keyval, _code, _state):
-        from gi.repository import Gdk
-        if keyval == Gdk.KEY_Escape:
-            self.close()
-            return True
-        return False
-
-    def reload(self):
-        if self.chosen:
-            return
-        status = load_status()
-        entry = ((status or {}).get('clis') or {}).get(self.cli) or fallback_cli(self.cli)
-        installed = entry.get('installed', True)
-        accounts = entry.get('accounts') or fallback_cli(self.cli)['accounts']
-        focused = self.list.get_focus_child() if self.list else None
-        focused_id = getattr(focused, 'account_id', None)
-
-        child = self.body.get_first_child()
-        while child:
-            self.body.remove(child)
-            child = self.body.get_first_child()
-
-        self.body.append(Gtk.Label(label='Which account should it use?', xalign=0,
-                                   css_classes=['dim-label']))
-        self.list = Gtk.ListBox(css_classes=['boxed-list'], selection_mode=Gtk.SelectionMode.NONE)
-        last = self.prefs['last'].get(self.cli)
-        if last not in {a['id'] for a in accounts}:
-            last = accounts[0]['id'] if accounts else None
-        target = None
-        for account in accounts:
-            row = account_row(self.cli, account, self.prefs, installed=installed,
-                              last=account['id'] == self.prefs['last'].get(self.cli), compact=True)
-            row.outer.append(Gtk.Image(icon_name='go-next-symbolic', valign=Gtk.Align.CENTER))
-            row.account_id = account['id']
-            self.list.append(row)
-            if account['id'] == (focused_id or last):
-                target = row
-        add = action_row('Add account…', 'list-add-symbolic')
-        add.account_id = 'new'
-        self.list.append(add)
-        self.list.connect('row-activated', lambda _l, row: self.choose(row.account_id))
-        self.body.append(self.list)
-
-        when = (status or {}).get('updated_at')
-        self.body.append(Gtk.Label(label=f'Usage updated {ago(when)}' if when else 'Collecting usage…',
-                                   xalign=0, css_classes=['dim-label', 'caption']))
-        if target:
-            GLib.idle_add(lambda: target.grab_focus() and False)
-
-    def choose(self, account_id):
-        if self.chosen:
-            return
-        self.chosen = True
-        if self.print_only:
-            if account_id != 'new':
-                self.prefs['last'][self.cli] = account_id
-                save_prefs(self.prefs)
-            print(account_id, flush=True)
-        elif account_id == 'new':
-            sign_in(self.cli, 'new', then_run=True)
-        else:
-            open_cli(self.cli, account_id, self.prefs)
-        self.close()
-
-
 class App(Adw.Application):
-    def __init__(self, pick, print_only):
-        flags = Gio.ApplicationFlags.NON_UNIQUE if pick else Gio.ApplicationFlags.DEFAULT_FLAGS
-        super().__init__(application_id=APP_ID, flags=flags)
-        self.pick = pick
-        self.print_only = print_only
-        self.picked = False
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -601,31 +500,23 @@ class App(Adw.Application):
     def do_activate(self):
         window = self.get_active_window()
         if window is None:
-            window = Picker(self, self.pick, self.print_only) if self.pick else Dashboard(self)
+            window = Dashboard(self)
         window.present()
 
 
 def main(argv):
-    pick = None
-    print_only = False
-    args = list(argv[1:])
-    while args:
-        arg = args.pop(0)
-        if arg == '--pick' and args:
-            pick = args.pop(0)
-        elif arg == '--print':
-            print_only = True
-        elif arg in ('-h', '--help'):
+    # Terminals built before the in-tab picker ask `--pick CLI --print` for an account id;
+    # "pick" makes codedy-run show the picker inside the new tab instead.
+    if len(argv) == 4 and argv[1] == '--pick' and argv[3] == '--print':
+        print('pick')
+        return 0
+    if len(argv) > 1:
+        if argv[1] in ('-h', '--help'):
             print(__doc__.strip())
             return 0
-        else:
-            print(f'Unknown argument: {arg}', file=sys.stderr)
-            return 2
-    if pick is not None and pick not in CLI_NAMES:
-        print(f'Unknown CLI: {pick}', file=sys.stderr)
+        print(f'Unknown argument: {argv[1]}', file=sys.stderr)
         return 2
-    app = App(pick, print_only)
-    app.run([argv[0]])
+    App().run([argv[0]])
     return 0
 
 

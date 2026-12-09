@@ -750,7 +750,7 @@ ptyxis_window_new_terminal_action (GtkWidget  *widget,
     ptyxis_window_new_tab_action (widget, NULL, param);
 }
 
-/* ---- Codedy: a new tab first asks which CLI, then which account ------ */
+/* ---- Codedy: a new tab first asks which CLI (the tab then asks which account) */
 
 #define CODEDY_RUN      "/usr/local/bin/codedy-run"
 #define CODEDY_ACCOUNTS "/usr/local/bin/codedy-accounts"
@@ -809,60 +809,14 @@ codedy_open_cli_tab (PtyxisWindow *self,
   ptyxis_tab_grab_focus (tab);
 }
 
-typedef struct
-{
-  GWeakRef  window;
-  char     *id;
-  char     *title;
-} CodedyPick;
-
-static void
-codedy_pick_free (CodedyPick *pick)
-{
-  g_weak_ref_clear (&pick->window);
-  g_free (pick->id);
-  g_free (pick->title);
-  g_free (pick);
-}
-
-static void
-codedy_pick_cb (GObject      *object,
-                GAsyncResult *result,
-                gpointer      user_data)
-{
-  GSubprocess *subprocess = G_SUBPROCESS (object);
-  CodedyPick *pick = user_data;
-  g_autoptr(PtyxisWindow) self = g_weak_ref_get (&pick->window);
-  g_autofree char *stdout_buf = NULL;
-  g_autoptr(GError) error = NULL;
-
-  /* The picker prints the chosen account id; closing it prints nothing */
-  if (g_subprocess_communicate_utf8_finish (subprocess, result, &stdout_buf, NULL, &error) &&
-      self != NULL &&
-      g_subprocess_get_if_exited (subprocess) &&
-      g_subprocess_get_exit_status (subprocess) == 0 &&
-      stdout_buf != NULL)
-    {
-      g_strstrip (stdout_buf);
-      if (stdout_buf[0] != 0)
-        codedy_open_cli_tab (self, pick->id, pick->title, stdout_buf);
-    }
-  else if (error != NULL)
-    g_warning ("Codedy account picker failed: %s", error->message);
-
-  codedy_pick_free (pick);
-}
-
 static void
 ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
                                   const char *action_name,
                                   GVariant   *param)
 {
   PtyxisWindow *self = (PtyxisWindow *)widget;
-  g_autoptr(GSubprocess) subprocess = NULL;
   const char *id = g_variant_get_string (param, NULL);
   const char *title = NULL;
-  CodedyPick *pick;
 
   g_assert (PTYXIS_IS_WINDOW (self));
 
@@ -882,20 +836,8 @@ ptyxis_window_new_cli_tab_action (GtkWidget  *widget,
       return;
     }
 
-  /* Always ask which account first, even when there is only one */
-  subprocess = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE, NULL,
-                                 CODEDY_ACCOUNTS, "--pick", id, "--print", NULL);
-  if (subprocess == NULL)
-    {
-      codedy_open_cli_tab (self, id, title, NULL);
-      return;
-    }
-
-  pick = g_new0 (CodedyPick, 1);
-  g_weak_ref_init (&pick->window, self);
-  pick->id = g_strdup (id);
-  pick->title = g_strdup (title);
-  g_subprocess_communicate_utf8_async (subprocess, NULL, NULL, codedy_pick_cb, pick);
+  /* codedy-run shows the account picker inside the new tab first */
+  codedy_open_cli_tab (self, id, title, NULL);
 }
 
 static void
