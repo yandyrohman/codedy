@@ -181,7 +181,10 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   `TitlebarBackground` the titlebar is the background shaded 1.25×, which on near-black themes
   equals the terminal: `codedy_distinct_titlebar` (`ptyxis-palette.c`) tints it towards the
   foreground to WCAG contrast 1.15 when it is below 1.085 (Ubuntu ≈ 1.09 stays as is). New themes need a
-  clearly different background and a unique `Order=`.
+  clearly different background and a unique `Order=`. Every theme follows Ubuntu: white foreground,
+  Ubuntu's 16 ANSI colours (Color0 = background ×0.6), and a muted dark background (white on it ≥ 13:1)
+  whose hue alone tells the themes apart; only the cursor keeps an accent. No coloured foregrounds
+  or bright backgrounds (the owner found them hard to read).
 - `install.sh` rebuilds only when the hash of `terminal/` changes (`.source-hash` in the prefix).
 - Upstream upgrade: replace `terminal/` with the new tag, then reapply `git diff ce6c5a7 -- terminal/`.
 
