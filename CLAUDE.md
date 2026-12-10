@@ -131,7 +131,7 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   Ctrl+Shift+Home / Ctrl+Shift+End move the active tab left / right (schema defaults of
   `move-tab-left`/`move-tab-right`, upstream had Ctrl+Shift+Page Up/Down).
   Ctrl+Shift+Down / Ctrl+Shift+Up give the active tab the next / previous theme in Change Theme…'s order
-  (`win.cycle-palette`, wrapping).
+  (`win.cycle-palette`, wrapping). Ctrl+Shift+R = Set Title… (schema default of `set-title`, upstream had none).
 - Copilot key (Shift+Super+F23, GNOME binding `<Shift><Super>XF86TouchpadOff`; XF86Assistant/F23 never match) = GNOME custom keybinding `codedy`
   (set by `install.sh`) → `codedy-open`: opens a window only when no Codedy terminal runs, else nothing.
 - Per-tab theme: `palette-override` and `style-override` on `PtyxisTab`; `win.session-palette(-dialog)`
