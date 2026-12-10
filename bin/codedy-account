@@ -258,6 +258,9 @@ def binary(cli):
 
 def run_env(cli, account):
     env = base_env(prepare(cli, account))
+    # Who is running: read by tools the CLI starts, e.g. codedy-browser (Codedy Browser)
+    env['CODEDY_CLI'] = cli
+    env['CODEDY_ACCOUNT'] = account
     if cli == 'gemini' and account == 'default':
         env.update(read_env_file('/root/.gemini/.env'))
     if cli == 'codex':
