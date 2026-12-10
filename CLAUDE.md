@@ -167,6 +167,12 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   the picker's screen titles, "Codedy" or "Terminal": `not_cli` in `codedy_title_changed_cb`) get a braille spinner before the title while the screen keeps changing for
   over 1 s not caused by typing (`commit` signal); 1.5 s quiet ends it, and a tab that finished
   while hidden shows "✓ " until it is mapped again.
+- Bottom edge at fractional scales: a maximized window at 5/3 starts at 53.33 device px (GNOME's 32px
+  top bar), so its last row of pixels was only partly painted and what lies behind showed through as a
+  line along the bottom of the screen. When maximized, tiled or fullscreen (`codedy_edge_fill`, set in
+  `ptyxis_window_toplevel_state_changed_cb`) the window's overflow is visible and
+  `ptyxis_window_snapshot` paints the terminal background a few px past its bottom and right edges.
+  GNOME screenshots are one pixel short (2879×1799), so they do not show that row.
 - `restore-session` defaults to false (every launch is a clean window). No pinned tabs: Pin/Unpin are
   gone from the tab menu, `tab.pin` is disabled, and pinned tabs saved by older versions are
   neither kept nor restored (`ptyxis-session.c`).

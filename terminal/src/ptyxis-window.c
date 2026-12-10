@@ -97,6 +97,7 @@ struct _PtyxisWindow
   guint                  single_terminal_mode : 1;
   guint                  is_maximized : 1;
   guint                  is_fullscreen : 1;
+  guint                  codedy_edge_fill : 1;
   guint                  in_close_request : 1;
   guint                  reset_nonvisible_from_size_allocate : 1;
 };
@@ -1613,6 +1614,56 @@ ptyxis_window_toplevel_state_changed_cb (PtyxisWindow *self,
 
   self->is_fullscreen = is_fullscreen;
   self->is_maximized = is_maximized;
+
+  /* Codedy: a window without rounded corners (maximized, tiled, fullscreen) paints its
+   * terminal background a few pixels past its bottom and right edges, see
+   * ptyxis_window_snapshot(). Overflow must be visible for that to reach the buffer.
+   */
+  {
+    gboolean edge_fill = is_fullscreen || is_maximized ||
+                         (state & (GDK_TOPLEVEL_STATE_TILED |
+                                   GDK_TOPLEVEL_STATE_BOTTOM_TILED |
+                                   GDK_TOPLEVEL_STATE_RIGHT_TILED)) != 0;
+
+    if (edge_fill != self->codedy_edge_fill)
+      {
+        self->codedy_edge_fill = edge_fill;
+        gtk_widget_set_overflow (GTK_WIDGET (self),
+                                 edge_fill ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
+        gtk_widget_queue_draw (GTK_WIDGET (self));
+      }
+  }
+}
+
+/* Codedy: at fractional scales a maximized window can end mid-pixel (at 5/3 GNOME's
+ * 32px top bar puts it at 53.33 device px), so its last row of pixels was only partly
+ * painted and whatever lies behind the window showed through as a line along the
+ * bottom of the screen. Filling past the edges with the terminal background covers it.
+ */
+static void
+ptyxis_window_snapshot (GtkWidget   *widget,
+                        GtkSnapshot *snapshot)
+{
+  PtyxisWindow *self = (PtyxisWindow *)widget;
+  PtyxisPalette *palette;
+
+  if (self->codedy_edge_fill &&
+      self->dressing != NULL &&
+      (palette = ptyxis_window_dressing_get_palette (self->dressing)) != NULL)
+    {
+      const PtyxisPaletteFace *face = ptyxis_palette_get_face (palette, ptyxis_window_get_dark (self));
+      int width = gtk_widget_get_width (widget);
+      int height = gtk_widget_get_height (widget);
+      GdkRGBA bg = face->background;
+
+      if (!self->is_fullscreen)
+        bg.alpha *= ptyxis_window_dressing_get_opacity (self->dressing);
+
+      gtk_snapshot_append_color (snapshot, &bg, &GRAPHENE_RECT_INIT (0, height - 2, width + 8, 10));
+      gtk_snapshot_append_color (snapshot, &bg, &GRAPHENE_RECT_INIT (width - 2, 0, 10, height - 2));
+    }
+
+  GTK_WIDGET_CLASS (ptyxis_window_parent_class)->snapshot (widget, snapshot);
 }
 
 static void
@@ -2837,6 +2888,7 @@ ptyxis_window_class_init (PtyxisWindowClass *klass)
 
   widget_class->realize = ptyxis_window_realize;
   widget_class->size_allocate = ptyxis_window_size_allocate;
+  widget_class->snapshot = ptyxis_window_snapshot;
 
   window_class->close_request = ptyxis_window_close_request;
 
