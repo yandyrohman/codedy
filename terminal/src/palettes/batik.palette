@@ -2,10 +2,10 @@
 Name=Batik
 Order=36
 Primary=true
-Background=#1A1C3A
+Background=#27263C
 Foreground=#FFFFFF
 Cursor=#6F9CFF
-Color0=#0F1022
+Color0=#171624
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

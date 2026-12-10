@@ -2,10 +2,10 @@
 Name=Neon City
 Order=5
 Primary=true
-Background=#0E1230
+Background=#1C1444
 Foreground=#FFFFFF
 Cursor=#FFFFFF
-Color0=#080A1C
+Color0=#100C28
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

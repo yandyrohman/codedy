@@ -2,10 +2,10 @@
 Name=Turmeric
 Order=29
 Primary=true
-Background=#2E2606
+Background=#281C01
 Foreground=#FFFFFF
 Cursor=#FFC400
-Color0=#1B1603
+Color0=#181000
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

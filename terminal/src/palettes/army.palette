@@ -2,10 +2,10 @@
 Name=Army
 Order=28
 Primary=true
-Background=#262A12
+Background=#1F2001
 Foreground=#FFFFFF
 Cursor=#D9C26A
-Color0=#16190A
+Color0=#121300
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

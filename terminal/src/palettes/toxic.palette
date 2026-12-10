@@ -2,10 +2,10 @@
 Name=Toxic
 Order=23
 Primary=true
-Background=#1C1030
+Background=#2F2338
 Foreground=#FFFFFF
 Cursor=#FFFFFF
-Color0=#10091C
+Color0=#1C1521
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

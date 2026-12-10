@@ -2,10 +2,10 @@
 Name=Blood Red
 Order=9
 Primary=true
-Background=#300814
+Background=#3D050E
 Foreground=#FFFFFF
 Cursor=#FFFFFF
-Color0=#1C040C
+Color0=#240308
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

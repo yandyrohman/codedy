@@ -2,10 +2,10 @@
 Name=Watermelon
 Order=27
 Primary=true
-Background=#0E3022
+Background=#01251B
 Foreground=#FFFFFF
 Cursor=#FFE3E6
-Color0=#081C14
+Color0=#001610
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

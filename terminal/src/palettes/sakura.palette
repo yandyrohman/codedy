@@ -2,10 +2,10 @@
 Name=Sakura
 Order=17
 Primary=true
-Background=#2E1424
+Background=#37212D
 Foreground=#FFFFFF
 Cursor=#FFFFFF
-Color0=#1B0C15
+Color0=#21131B
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

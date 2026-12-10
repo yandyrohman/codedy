@@ -2,10 +2,10 @@
 Name=Deep Sea
 Order=7
 Primary=true
-Background=#04242E
+Background=#012327
 Foreground=#FFFFFF
 Cursor=#FF8A65
-Color0=#02151B
+Color0=#001517
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

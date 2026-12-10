@@ -2,10 +2,10 @@
 Name=Aurora
 Order=34
 Primary=true
-Background=#0A2232
+Background=#012230
 Foreground=#FFFFFF
 Cursor=#C792FF
-Color0=#06141E
+Color0=#00141C
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

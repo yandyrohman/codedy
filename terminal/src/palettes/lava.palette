@@ -2,10 +2,10 @@
 Name=Lava
 Order=22
 Primary=true
-Background=#2E1006
+Background=#361100
 Foreground=#FFFFFF
 Cursor=#FFD23F
-Color0=#1B0903
+Color0=#200A00
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

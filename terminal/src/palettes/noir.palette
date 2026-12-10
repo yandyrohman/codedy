@@ -2,10 +2,10 @@
 Name=Noir
 Order=16
 Primary=true
-Background=#0E0E0E
+Background=#101010
 Foreground=#FFFFFF
 Cursor=#FFFFFF
-Color0=#080808
+Color0=#090909
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

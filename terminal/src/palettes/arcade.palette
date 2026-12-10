@@ -2,10 +2,10 @@
 Name=Arcade
 Order=25
 Primary=true
-Background=#10082E
+Background=#2A0E3B
 Foreground=#FFFFFF
 Cursor=#FFE600
-Color0=#09041B
+Color0=#190823
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

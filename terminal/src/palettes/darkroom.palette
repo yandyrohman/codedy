@@ -2,10 +2,10 @@
 Name=Darkroom
 Order=21
 Primary=true
-Background=#200808
+Background=#3A211F
 Foreground=#FFFFFF
 Cursor=#FF8A7A
-Color0=#130404
+Color0=#221312
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

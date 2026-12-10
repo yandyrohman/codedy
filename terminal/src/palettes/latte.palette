@@ -2,10 +2,10 @@
 Name=Latte
 Order=10
 Primary=true
-Background=#2E2016
+Background=#382315
 Foreground=#FFFFFF
 Cursor=#E8B07A
-Color0=#1B130D
+Color0=#21150C
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

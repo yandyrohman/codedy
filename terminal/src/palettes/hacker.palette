@@ -2,10 +2,10 @@
 Name=Hacker
 Order=2
 Primary=true
-Background=#0A1F0E
+Background=#002605
 Foreground=#FFFFFF
 Cursor=#00FF41
-Color0=#061208
+Color0=#001603
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57

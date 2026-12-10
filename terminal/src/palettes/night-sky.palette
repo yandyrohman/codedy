@@ -2,10 +2,10 @@
 Name=Night Sky
 Order=19
 Primary=true
-Background=#101838
+Background=#061B45
 Foreground=#FFFFFF
 Cursor=#FFE27A
-Color0=#090E21
+Color0=#031029
 Color1=#DE5C58
 Color2=#26A269
 Color3=#AA7D57
