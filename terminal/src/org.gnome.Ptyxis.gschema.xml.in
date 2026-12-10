@@ -534,13 +534,13 @@
     </key>
 
     <key name="move-tab-left" type="s">
-      <default>'&lt;ctrl&gt;&lt;shift&gt;Page_Up'</default>
+      <default>'&lt;ctrl&gt;&lt;shift&gt;Home'</default>
       <summary>Move Tab Left</summary>
       <description>Shortcut to move the current tab to the left one position</description>
     </key>
 
     <key name="move-tab-right" type="s">
-      <default>'&lt;ctrl&gt;&lt;shift&gt;Page_Down'</default>
+      <default>'&lt;ctrl&gt;&lt;shift&gt;End'</default>
       <summary>Move Tab Right</summary>
       <description>Shortcut to move the current tab to the right one position</description>
     </key>

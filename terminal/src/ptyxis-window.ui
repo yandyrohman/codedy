@@ -193,30 +193,30 @@
             <property name="action">action(page.previous)</property>
           </object>
         </child>
-        <!-- Codedy: Ctrl+Left / Ctrl+Right also switch to the tab on the left / right -->
+        <!-- Codedy: Ctrl+Shift+Left / Ctrl+Shift+Right also switch to the tab on the left / right -->
         <child>
           <object class="GtkShortcut">
-            <property name="trigger">&lt;Control&gt;Left</property>
+            <property name="trigger">&lt;Control&gt;&lt;Shift&gt;Left</property>
             <property name="action">action(page.previous)</property>
           </object>
         </child>
         <child>
           <object class="GtkShortcut">
-            <property name="trigger">&lt;Control&gt;Right</property>
+            <property name="trigger">&lt;Control&gt;&lt;Shift&gt;Right</property>
             <property name="action">action(page.next)</property>
           </object>
         </child>
-        <!-- Codedy: Ctrl+Down / Ctrl+Up give the active tab the next / previous theme -->
+        <!-- Codedy: Ctrl+Shift+Down / Ctrl+Shift+Up give the active tab the next / previous theme -->
         <child>
           <object class="GtkShortcut">
-            <property name="trigger">&lt;Control&gt;Down</property>
+            <property name="trigger">&lt;Control&gt;&lt;Shift&gt;Down</property>
             <property name="action">action(win.cycle-palette)</property>
             <property name="arguments">1</property>
           </object>
         </child>
         <child>
           <object class="GtkShortcut">
-            <property name="trigger">&lt;Control&gt;Up</property>
+            <property name="trigger">&lt;Control&gt;&lt;Shift&gt;Up</property>
             <property name="action">action(win.cycle-palette)</property>
             <property name="arguments">-1</property>
           </object>

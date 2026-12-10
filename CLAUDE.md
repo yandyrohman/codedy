@@ -126,10 +126,11 @@ is not replaced. `bin/codedy-terminal` sets `GSETTINGS_SCHEMA_DIR`/`XDG_DATA_DIR
   gradients (bar colour); otherwise titles showed through. Opening/closing tabs (narrower
   than the widest) get opacity (width ratio)³, so a closing tab doesn't slide over its neighbour.
   The pinned tabs' scrolled window comes first and is not the one to measure; libadwaita's non-expanding cap (220px) can't be changed.
-  ☰ → Accounts… = `win.open-accounts`. Ctrl+Left / Ctrl+Right switch to the tab on the left /
-  right (fixed `GtkShortcut`s in `ptyxis-window.ui` → `page.previous`/`page.next`, wrapping; they
-  take those keys from the shell's word movement), besides Ctrl+Page Up/Down.
-  Ctrl+Down / Ctrl+Up give the active tab the next / previous theme in Change Theme…'s order
+  ☰ → Accounts… = `win.open-accounts`. Ctrl+Shift+Left / Ctrl+Shift+Right switch to the tab on the left /
+  right (fixed `GtkShortcut`s in `ptyxis-window.ui` → `page.previous`/`page.next`, wrapping), besides Ctrl+Page Up/Down.
+  Ctrl+Shift+Home / Ctrl+Shift+End move the active tab left / right (schema defaults of
+  `move-tab-left`/`move-tab-right`, upstream had Ctrl+Shift+Page Up/Down).
+  Ctrl+Shift+Down / Ctrl+Shift+Up give the active tab the next / previous theme in Change Theme…'s order
   (`win.cycle-palette`, wrapping).
 - Copilot key (Shift+Super+F23, GNOME binding `<Shift><Super>XF86TouchpadOff`; XF86Assistant/F23 never match) = GNOME custom keybinding `codedy`
   (set by `install.sh`) → `codedy-open`: opens a window only when no Codedy terminal runs, else nothing.
