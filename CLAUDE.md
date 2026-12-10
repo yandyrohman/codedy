@@ -36,7 +36,10 @@ No build step except the terminal; files are copied to system locations by `inst
   actions, and `CLI_NAMES`/`CLI_ORDER` in `bin/codedy-pick`. Adding a CLI = change all of these.
 - Accounts: `default` = root's normal config; extra accounts in `/root/.codedy/accounts/<cli>/<id>/`
   (6 hex chars), see `prepare()` in `bin/codedy-account` for the env var / overlay per CLI. Overlays
-  are symlinks back to root's files and are refreshed on every launch. Labels and the last used
+  are symlinks back to root's files and are refreshed on every launch. Each Claude account has its own
+  `.claude.json`, so `sync_claude_chrome()` copies root's Claude in Chrome switches into it on every
+  launch (without them the account starts with no browser tools). Claude in Chrome connects through
+  the claude.ai bridge per account: only the account the extension is signed into sees the browser. Labels and the last used
   account live in the user's `~/.config/codedy/accounts.json`, not in root's folders.
 - Startup and every new tab run the same thing: `codedy-run` with no CLI, which shows the curses
   picker `bin/codedy-pick` in the tab. The picker retitles the tab per screen (`SCREEN_TITLES`:

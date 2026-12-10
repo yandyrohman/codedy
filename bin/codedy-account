@@ -160,6 +160,26 @@ def seed_claude(folder):
     write_json(path, seed)
 
 
+# Claude in Chrome switches, kept in each account's own .claude.json. Without them a non-default
+# account starts with no browser tools, as if the extension were missing.
+CLAUDE_CHROME_KEYS = ('claudeInChromeDefaultEnabled', 'hasCompletedClaudeInChromeOnboarding',
+                      'cachedChromeExtensionInstalled', 'chromeInstallUpsellDismissed')
+
+
+def sync_claude_chrome(folder):
+    """Give the account the Chrome settings of the default account (root's .claude.json)."""
+    base = load_json('/root/.claude.json') or {}
+    wanted = {k: base[k] for k in CLAUDE_CHROME_KEYS if k in base}
+    path = os.path.join(folder, '.claude.json')
+    data = load_json(path)
+    if not wanted or not isinstance(data, dict):
+        return
+    if all(data.get(k) == v for k, v in wanted.items()):
+        return                       # write only on a change: the CLI rewrites this file too
+    data.update(wanted)
+    write_json(path, data)
+
+
 def prepare(cli, account):
     """Environment for running `cli` as `account`; refreshes the account's overlay."""
     folder = account_dir(cli, account)
@@ -171,6 +191,7 @@ def prepare(cli, account):
     if cli == 'claude':
         link_shared('/root/.claude', folder, CLAUDE_SHARED)
         seed_claude(folder)
+        sync_claude_chrome(folder)
         env['CLAUDE_CONFIG_DIR'] = folder
     elif cli == 'codex':
         link_shared('/root/.codex', folder, CODEX_SHARED)
