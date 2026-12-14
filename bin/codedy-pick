@@ -748,17 +748,18 @@ class Picker:
 
     def helper(self, *args):
         """Run codedy-account as root; sudo may ask for the password outside curses."""
-        command = ['sudo', '-n', ACCOUNT_HELPER, *args]
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-        if result.returncode != 0 and 'password' in result.stderr.lower():
+        result = subprocess.run(['sudo', '-n', ACCOUNT_HELPER, *args], capture_output=True,
+                                text=True, check=False)
+        # sudo itself refused (sudo and sudo-rs word it differently: "a password is required",
+        # "interactive authentication is required"): run it again where it can ask
+        if result.returncode != 0 and result.stderr.lstrip().startswith('sudo'):
             curses.def_prog_mode()
             curses.endwin()
-            print('\nCodedy needs root to read and copy the chats.')
-            ok = subprocess.run(['sudo', '-v'], check=False).returncode == 0
+            print('\nCodedy needs root to read and copy the chats.', flush=True)
+            result = subprocess.run(['sudo', ACCOUNT_HELPER, *args], stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, check=False)
             curses.reset_prog_mode()
             self.screen.clear()
-            if ok:
-                result = subprocess.run(command, capture_output=True, text=True, check=False)
         return result
 
     def status_line(self, text):
