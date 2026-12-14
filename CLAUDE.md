@@ -59,6 +59,20 @@ No build step except the terminal; files are copied to system locations by `inst
   description at full strength (no reverse video).
   `codedy-run <cli>` (desktop actions) shows only that CLI's accounts. The dashboard's Open passes
   `--account` and skips the picker.
+- Transfer chats (home screen, 3rd choice; picker screens `tsource` → `chats` → `tdest`, all titled
+  "Manage Accounts" so the terminal needs no rebuild): pick the account the chats are in, tick chats
+  (Space, `a` all/none, Enter = the ticked ones or the highlighted one), pick another account of the
+  same CLI, confirm. The picker calls `sudo -n codedy-account history|transfer` (falls back to
+  `sudo -v` outside curses). Transfer copies (the source keeps its chats) and stamps them "now", in
+  list order, so they are on top of the target's /resume. Claude: `projects/<dir>/<id>.jsonl` + its
+  `<id>/` folder + `file-history/<id>`; thinking entries are dropped (signatures are per account; the
+  children of a dropped entry are re-linked to its parent) and `session-owner` is set to the target's
+  `oauthAccount`. Codex: the rollout file under `sessions/` + its `threads` row (and rows of tables
+  with `thread_id`) in `state_5.sqlite`, creator ids set from the target's `auth.json`; subagent
+  threads (guardian reviews) are not listed. Antigravity and OpenCode accounts share root's history
+  through the overlay, so there it only bumps `conversation_summaries` / `session.time_updated`.
+  Tested: resumed a transferred chat with `claude -p --resume ID` / `codex exec resume --last` in the
+  other account.
 - Tab title + account line: `codedy-run` (and `codedy-account login --then-run`) send OSC 666
   termprops `vte.ext.codedy.title` / `vte.ext.codedy.account` (installed in `main.c`, handled in
   `ptyxis-tab.c`, property `codedy-account`). `ptyxis-window.c` (`codedy_tab_label_apply`) turns the

@@ -5,6 +5,8 @@
     codedy-account login  CLI ACCOUNT|new [--then-run]
     codedy-account remove CLI ACCOUNT            delete an account (the default one is signed out)
     codedy-account status                         write /run/codedy/status.json
+    codedy-account history  CLI ACCOUNT            the account's chats as JSON, newest first
+    codedy-account transfer CLI FROM TO ID...      copy chats to another account, on top of its history
 
 Every CLI has a "default" account: root's usual config (~/.claude, ~/.codex, ...).
 Extra accounts live in /root/.codedy/accounts/<cli>/<id>/ and point the CLI at that
@@ -516,6 +518,511 @@ def cmd_remove(cli, account):
     return 0
 
 
+# ---- chat history: list an account's chats and copy them to another account ----
+#
+# Claude and Codex keep chats per account (projects/ and sessions/ + state_5.sqlite are not
+# linked back to root's). Antigravity and OpenCode accounts link their whole history to root's,
+# so every account already sees every chat: "transferring" there only moves the chats to the top.
+
+def history_paths(cli, account):
+    folder = account_dir(cli, account)
+    if folder is not None and not os.path.isdir(folder):
+        die(f'No such {CLIS[cli]["name"]} account: {account}')
+    if cli == 'claude':
+        return {'projects': os.path.join(folder or '/root/.claude', 'projects'),
+                'base': folder or '/root/.claude'}
+    if cli == 'codex':
+        home = codex_home(account)
+        return {'home': home, 'sessions': os.path.join(home, 'sessions'),
+                'db': os.path.join(home, 'state_5.sqlite')}
+    if cli == 'gemini':
+        base = (os.path.join(folder, 'home', '.gemini', 'antigravity-cli') if folder
+                else '/root/.gemini/antigravity-cli')
+        return {'conversations': os.path.join(base, 'conversations'), 'brain': os.path.join(base, 'brain'),
+                'db': os.path.join(base, 'conversation_summaries.db')}
+    data = os.path.join(folder, 'data') if folder else '/root/.local/share'
+    return {'db': os.path.join(data, 'opencode', 'opencode.db')}
+
+
+def sqlite_open(path, readonly=True):
+    import sqlite3
+    if readonly:
+        return sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=10)
+    return sqlite3.connect(path, timeout=10)
+
+
+def one_line(text, limit=160):
+    return ' '.join(str(text or '').split())[:limit]
+
+
+def file_tail(path, size=262144):
+    with open(path, 'rb') as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - size))
+        return f.read().decode('utf-8', 'replace').splitlines()
+
+
+def file_head(path, size=262144):
+    with open(path, 'rb') as f:
+        return f.read(size).decode('utf-8', 'replace').splitlines()
+
+
+def claude_user_text(entry):
+    """The words of a user prompt (not a tool result, command or reminder), else ''."""
+    if entry.get('type') != 'user' or entry.get('isMeta') or entry.get('isSidechain'):
+        return ''
+    content = (entry.get('message') or {}).get('content')
+    if isinstance(content, list):
+        content = ' '.join(b.get('text', '') for b in content
+                           if isinstance(b, dict) and b.get('type') == 'text')
+    text = (content or '').strip()
+    if not text or text.startswith('<') or text.startswith('Caveat:'):
+        return ''
+    return text
+
+
+def claude_chat(path):
+    """{title, cwd, updated, size} of a Claude session file, or None when it holds no prompt."""
+    title = custom = cwd = prompt = None
+    for line in file_head(path, 131072):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        cwd = cwd or entry.get('cwd')
+        prompt = prompt or claude_user_text(entry)
+        if cwd and prompt:
+            break
+    for line in file_tail(path):
+        if '"custom-title"' not in line and '"ai-title"' not in line and '"last-prompt"' not in line:
+            if not cwd and '"cwd"' in line:
+                try:
+                    cwd = json.loads(line).get('cwd')
+                except ValueError:
+                    pass
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get('type') == 'custom-title':
+            custom = entry.get('customTitle') or custom
+        elif entry.get('type') == 'ai-title':
+            title = entry.get('aiTitle') or title
+        elif entry.get('type') == 'last-prompt':
+            prompt = prompt or entry.get('lastPrompt')
+    if not (custom or title or prompt):
+        return None
+    stat = os.stat(path)
+    return {'title': one_line(custom or title or prompt), 'cwd': cwd or '',
+            'updated': int(stat.st_mtime), 'size': stat.st_size}
+
+
+def history_claude(paths):
+    out = []
+    for path in glob.glob(os.path.join(paths['projects'], '*', '*.jsonl')):
+        name = os.path.basename(path)[:-6]
+        if not re.fullmatch(r'[0-9a-f-]{36}', name):
+            continue                            # agent-*.jsonl: sidechains of older versions
+        try:
+            chat = claude_chat(path)
+        except OSError:
+            continue
+        if chat:
+            chat['id'] = name
+            out.append(chat)
+    return out
+
+
+def history_codex(paths):
+    out, seen = [], set()
+    if os.path.exists(paths['db']):
+        try:
+            db = sqlite_open(paths['db'])
+            rows = db.execute('SELECT id, rollout_path, cwd, name, title, preview, updated_at, '
+                              'thread_source, source FROM threads WHERE archived = 0').fetchall()
+            db.close()
+        except Exception:
+            rows = []
+        for thread_id, rollout, cwd, name, title, preview, updated, origin, source in rows:
+            seen.add(thread_id)
+            # Subagents (guardian reviews and the like) are not chats of their own
+            if origin not in (None, '', 'user') or str(source).startswith('{'):
+                continue
+            if not rollout or not os.path.exists(rollout):
+                continue
+            out.append({'id': thread_id, 'title': one_line(name or title or preview or '(untitled)'),
+                        'cwd': cwd or '', 'updated': int(max(updated or 0, os.path.getmtime(rollout))),
+                        'size': os.path.getsize(rollout)})
+    # Sessions the database does not know (older versions, no database yet)
+    for path in glob.glob(os.path.join(paths['sessions'], '*', '*', '*', 'rollout-*.jsonl')):
+        meta, prompt = codex_meta(path)
+        if not meta or meta.get('id') in seen or not prompt \
+                or isinstance(meta.get('source'), dict):
+            continue
+        out.append({'id': meta['id'], 'title': one_line(prompt), 'cwd': meta.get('cwd') or '',
+                    'updated': int(os.path.getmtime(path)), 'size': os.path.getsize(path)})
+    return out
+
+
+def codex_meta(path):
+    """(session_meta payload, first user prompt) of a Codex rollout file."""
+    meta, prompt = None, None
+    try:
+        lines = file_head(path, 131072)
+    except OSError:
+        return None, None
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        payload = entry.get('payload') or {}
+        if entry.get('type') == 'session_meta' and meta is None:
+            meta = payload
+        elif entry.get('type') == 'event_msg' and payload.get('type') == 'user_message':
+            prompt = payload.get('message')
+            break
+    return meta, prompt
+
+
+def gemini_time(value):
+    """Antigravity's '2026-12-13 02:27:13.175561639+00:00' to epoch seconds."""
+    match = re.match(r'(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)', str(value or ''))
+    if not match:
+        return 0
+    import calendar
+    return calendar.timegm(time.strptime(' '.join(match.groups()), '%Y-%m-%d %H:%M:%S'))
+
+
+def history_gemini(paths):
+    if not os.path.exists(paths['db']):
+        return []
+    db = sqlite_open(paths['db'])
+    rows = db.execute("SELECT conversation_id, title, preview, workspace_uris, last_modified_time "
+                      "FROM conversation_summaries WHERE parent_conversation_id = '' "
+                      "AND nesting_depth = 0").fetchall()
+    db.close()
+    out = []
+    for conv_id, title, preview, uris, modified in rows:
+        path = os.path.join(paths['conversations'], f'{conv_id}.db')
+        if not os.path.exists(path):
+            continue
+        try:
+            cwd = urllib.parse.unquote((json.loads(uris) or [''])[0].replace('file://', ''))
+        except (ValueError, AttributeError, IndexError):
+            cwd = ''
+        out.append({'id': conv_id, 'title': one_line(title or preview or '(untitled)'), 'cwd': cwd,
+                    'updated': gemini_time(modified), 'size': os.path.getsize(path)})
+    return out
+
+
+def history_opencode(paths):
+    if not os.path.exists(paths['db']):
+        return []
+    db = sqlite_open(paths['db'])
+    rows = db.execute('SELECT id, title, directory, time_updated FROM session '
+                      'WHERE parent_id IS NULL AND time_archived IS NULL').fetchall()
+    db.close()
+    return [{'id': sid, 'title': one_line(title or '(untitled)'), 'cwd': directory or '',
+             'updated': int((updated or 0) / 1000), 'size': 0}
+            for sid, title, directory, updated in rows]
+
+
+def cmd_history(cli, account):
+    paths = history_paths(cli, account)
+    chats = {'claude': history_claude, 'codex': history_codex, 'gemini': history_gemini,
+             'opencode': history_opencode}[cli](paths)
+    chats.sort(key=lambda c: c['updated'], reverse=True)
+    json.dump({'cli': cli, 'account': account, 'shared': history_shared(cli, account),
+               'chats': chats}, sys.stdout)
+    print()
+    return 0
+
+
+def history_shared(cli, account):
+    """True when the account's history is root's own (Antigravity, OpenCode overlays)."""
+    if cli not in ('gemini', 'opencode') or account == 'default':
+        return False
+    mine, root = history_paths(cli, account), history_paths(cli, 'default')
+    return os.path.realpath(mine['db']) == os.path.realpath(root['db'])
+
+
+def same_path(a, b):
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
+def claude_owner(account):
+    """(accountUuid, organizationUuid) of a Claude account, from its .claude.json."""
+    folder = account_dir('claude', account)
+    data = load_json(os.path.join(folder, '.claude.json') if folder else '/root/.claude.json') or {}
+    oauth = data.get('oauthAccount') or {}
+    return oauth.get('accountUuid'), oauth.get('organizationUuid')
+
+
+def claude_rewrite(lines, owner):
+    """A session as the other account can resume it: thinking blocks dropped (their signatures
+    belong to the account that wrote them, the API rejects them elsewhere; entries left
+    empty are removed and their children re-linked) and the session owner set to it."""
+    entries, dropped = [], {}
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get('message') if entry.get('type') == 'assistant' else None
+        if isinstance(message, dict) and isinstance(message.get('content'), list):
+            kept = [b for b in message['content']
+                    if not (isinstance(b, dict) and b.get('type') in ('thinking', 'redacted_thinking'))]
+            if len(kept) != len(message['content']):
+                if not kept and entry.get('uuid'):
+                    dropped[entry['uuid']] = entry.get('parentUuid')
+                    continue
+                message['content'] = kept
+        if entry.get('type') == 'session-owner' and owner[0]:
+            entry['accountUuid'], entry['organizationUuid'] = owner
+        entries.append(entry)
+
+    def ancestor(uuid):
+        seen = set()
+        while uuid in dropped and uuid not in seen:
+            seen.add(uuid)
+            uuid = dropped[uuid]
+        return uuid
+
+    out = []
+    for entry in entries:
+        for key in ('parentUuid', 'logicalParentUuid'):
+            if entry.get(key) in dropped:
+                entry[key] = ancestor(entry[key])
+        out.append(json.dumps(entry, ensure_ascii=False, separators=(',', ':')))
+    return out
+
+
+def write_lines(path, lines, when):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f'{path}.codedy-tmp'
+    with open(tmp, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    os.utime(path, (when, when))
+
+
+def transfer_claude(src, dst, ids, target, stamps):
+    if same_path(src['projects'], dst['projects']):
+        die('Both accounts keep their chats in the same place already.')
+    owner = claude_owner(target)
+    done = 0
+    for chat_id in ids:
+        found = glob.glob(os.path.join(src['projects'], '*', f'{chat_id}.jsonl'))
+        if not found:
+            print(f'Not found: {chat_id}', file=sys.stderr)
+            continue
+        path = found[0]
+        project = os.path.basename(os.path.dirname(path))
+        with open(path, encoding='utf-8', errors='replace') as f:
+            lines = claude_rewrite(f.read().splitlines(), owner)
+        dest = os.path.join(dst['projects'], project, f'{chat_id}.jsonl')
+        # Subagent transcripts and saved tool output, then file snapshots for /rewind
+        extra = os.path.join(os.path.dirname(path), chat_id)
+        if os.path.isdir(extra):
+            shutil.copytree(extra, os.path.join(dst['projects'], project, chat_id),
+                            symlinks=True, dirs_exist_ok=True)
+        snapshots = os.path.join(src['base'], 'file-history', chat_id)
+        if os.path.isdir(snapshots) and not same_path(src['base'], dst['base']):
+            shutil.copytree(snapshots, os.path.join(dst['base'], 'file-history', chat_id),
+                            symlinks=True, dirs_exist_ok=True)
+        write_lines(dest, lines, stamps[chat_id])
+        done += 1
+    return done
+
+
+def codex_owner(account):
+    """(chatgpt_user_id, chatgpt_account_id) of a Codex account, from its auth.json."""
+    data = load_json(os.path.join(codex_home(account), 'auth.json')) or {}
+    tokens = data.get('tokens') or {}
+    claims = jwt_claims(tokens.get('id_token')).get('https://api.openai.com/auth') or {}
+    return (claims.get('chatgpt_user_id') or claims.get('user_id'),
+            claims.get('chatgpt_account_id') or tokens.get('account_id'))
+
+
+def codex_rollout(src, chat_id):
+    if os.path.exists(src['db']):
+        try:
+            db = sqlite_open(src['db'])
+            row = db.execute('SELECT rollout_path FROM threads WHERE id = ?', (chat_id,)).fetchone()
+            db.close()
+            if row and row[0] and os.path.exists(row[0]):
+                return row[0]
+        except Exception:
+            pass
+    found = glob.glob(os.path.join(src['sessions'], '*', '*', '*', f'rollout-*-{chat_id}.jsonl'))
+    return found[0] if found else None
+
+
+def transfer_codex(src, dst, ids, target, stamps):
+    if same_path(src['sessions'], dst['sessions']):
+        die('Both accounts keep their chats in the same place already.')
+    user_id, account_id = codex_owner(target)
+    src_db = sqlite_open(src['db']) if os.path.exists(src['db']) else None
+    dst_db = sqlite_open(dst['db'], readonly=False) if os.path.exists(dst['db']) else None
+    done = 0
+    for chat_id in ids:
+        path = codex_rollout(src, chat_id)
+        if not path:
+            print(f'Not found: {chat_id}', file=sys.stderr)
+            continue
+        rel = os.path.relpath(path, src['sessions'])
+        if rel.startswith('..'):
+            rel = os.path.join(*time.strftime('%Y %m %d', time.localtime(stamps[chat_id])).split(),
+                               os.path.basename(path))
+        dest = os.path.join(dst['sessions'], rel)
+        lines = []
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for n, line in enumerate(f.read().splitlines()):
+                if n < 5 and '"session_meta"' in line and (user_id or account_id):
+                    try:
+                        entry = json.loads(line)
+                        payload = entry.get('payload') or {}
+                        if entry.get('type') == 'session_meta':
+                            if user_id and 'creator_user_id' in payload:
+                                payload['creator_user_id'] = user_id
+                            if account_id and 'creator_account_id' in payload:
+                                payload['creator_account_id'] = account_id
+                            line = json.dumps(entry, ensure_ascii=False, separators=(',', ':'))
+                    except ValueError:
+                        pass
+                lines.append(line)
+        write_lines(dest, lines, stamps[chat_id])
+        if src_db is not None and dst_db is not None:
+            codex_copy_thread(src_db, dst_db, chat_id, dest, stamps[chat_id], user_id, account_id)
+        done += 1
+    if dst_db is not None:
+        dst_db.commit()
+        dst_db.close()
+    if src_db is not None:
+        src_db.close()
+    return done
+
+
+def table_columns(db, table):
+    return [row[1] for row in db.execute(f'PRAGMA table_info("{table}")')]
+
+
+def codex_copy_thread(src_db, dst_db, chat_id, rollout, when, user_id, account_id):
+    """Copy the thread's rows into the other account's state database, newest first."""
+    cols = table_columns(src_db, 'threads')
+    row = src_db.execute('SELECT * FROM threads WHERE id = ?', (chat_id,)).fetchone()
+    if not row:
+        return                       # Codex picks the rollout file up by itself
+    data = dict(zip(cols, row))
+    ms = int(when * 1000)
+    data.update({'rollout_path': rollout, 'updated_at': int(when), 'updated_at_ms': ms,
+                 'recency_at': int(when), 'recency_at_ms': ms, 'archived': 0, 'archived_at': None,
+                 'thread_section_id': None, 'section_position': None,
+                 'section_entered_at_ms': None, 'project_id': None})
+    if user_id:
+        data['creator_user_id'] = user_id
+    if account_id:
+        data['creator_account_id'] = account_id
+    keep = [c for c in table_columns(dst_db, 'threads') if c in data]
+    dst_db.execute(f'INSERT OR REPLACE INTO threads ({", ".join(keep)}) '
+                   f'VALUES ({", ".join("?" * len(keep))})', [data[c] for c in keep])
+    for (table,) in src_db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+        if table == 'threads' or 'thread_id' not in table_columns(src_db, table):
+            continue
+        try:
+            dst_cols = table_columns(dst_db, table)
+            src_cols = table_columns(src_db, table)
+            common = [c for c in src_cols if c in dst_cols]
+            for values in src_db.execute(f'SELECT {", ".join(common)} FROM "{table}" '
+                                         'WHERE thread_id = ?', (chat_id,)).fetchall():
+                dst_db.execute(f'INSERT OR IGNORE INTO "{table}" ({", ".join(common)}) '
+                               f'VALUES ({", ".join("?" * len(common))})', values)
+        except Exception:
+            pass                     # extras (read receipts, attachments) are not needed to resume
+
+
+def gemini_stamp(when):
+    return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(when)) + f'.{int(when % 1 * 1e9):09d}+00:00'
+
+
+def transfer_gemini(src, dst, ids, target, stamps):
+    copy_db = not same_path(src['db'], dst['db'])
+    copy_files = not same_path(src['conversations'], dst['conversations'])
+    if copy_db and os.path.exists(src['db']) and not os.path.exists(dst['db']):
+        shutil.copy2(src['db'], dst['db'])          # starts with every summary, harmless
+    db = sqlite_open(dst['db'], readonly=False)
+    source = sqlite_open(src['db']) if copy_db else None
+    cols = table_columns(db, 'conversation_summaries')
+    done = 0
+    for chat_id in ids:
+        conv = os.path.join(src['conversations'], f'{chat_id}.db')
+        if not os.path.exists(conv):
+            print(f'Not found: {chat_id}', file=sys.stderr)
+            continue
+        if copy_files:
+            os.makedirs(dst['conversations'], exist_ok=True)
+            shutil.copy2(conv, os.path.join(dst['conversations'], f'{chat_id}.db'))
+            brain = os.path.join(src['brain'], chat_id)
+            if os.path.isdir(brain):
+                shutil.copytree(brain, os.path.join(dst['brain'], chat_id), symlinks=True,
+                                dirs_exist_ok=True)
+        if source is not None:
+            row = source.execute('SELECT * FROM conversation_summaries WHERE conversation_id = ?',
+                                 (chat_id,)).fetchone()
+            if row:
+                data = dict(zip(table_columns(source, 'conversation_summaries'), row))
+                keep = [c for c in cols if c in data]
+                db.execute(f'INSERT OR REPLACE INTO conversation_summaries ({", ".join(keep)}) '
+                           f'VALUES ({", ".join("?" * len(keep))})', [data[c] for c in keep])
+        stamp = gemini_stamp(stamps[chat_id])
+        db.execute('UPDATE conversation_summaries SET last_modified_time = ?, '
+                   'last_user_input_time = ? WHERE conversation_id = ?', (stamp, stamp, chat_id))
+        dest = os.path.join(dst['conversations'], f'{chat_id}.db')
+        os.utime(dest, (stamps[chat_id], stamps[chat_id]))
+        done += 1
+    db.commit()
+    db.close()
+    if source is not None:
+        source.close()
+    return done
+
+
+def transfer_opencode(src, dst, ids, target, stamps):
+    if not same_path(src['db'], dst['db']):
+        die('These OpenCode accounts keep separate databases; copying between them is not supported.')
+    db = sqlite_open(dst['db'], readonly=False)
+    done = 0
+    for chat_id in ids:
+        done += db.execute('UPDATE session SET time_updated = ? WHERE id = ?',
+                           (int(stamps[chat_id] * 1000), chat_id)).rowcount
+    db.commit()
+    db.close()
+    return done
+
+
+def cmd_transfer(cli, source, target, ids):
+    check_account(target)
+    if source == target:
+        die('Choose a different account to transfer to.')
+    ids = [i for i in ids if re.fullmatch(r'[A-Za-z0-9_-]{1,80}', i)]
+    if not ids:
+        die('No chats given.', 2)
+    src, dst = history_paths(cli, source), history_paths(cli, target)
+    if target != 'default':
+        prepare(cli, target)                # make sure the account's overlay exists
+    # The chats keep the order they were given in and go on top of the target's history
+    now = time.time()
+    stamps = {chat_id: now - n for n, chat_id in enumerate(ids)}
+    done = {'claude': transfer_claude, 'codex': transfer_codex, 'gemini': transfer_gemini,
+            'opencode': transfer_opencode}[cli](src, dst, ids, target, stamps)
+    print(json.dumps({'transferred': done, 'shared': history_shared(cli, target)
+                      or history_shared(cli, source)}))
+    return 0 if done else 1
+
+
 # ---- status ----
 
 def fetch_json(url, headers):
@@ -955,6 +1462,14 @@ def main(argv):
     elif cmd == 'remove':
         check_account(account)
         return cmd_remove(cli, account)
+    elif cmd == 'history':
+        check_account(account)
+        return cmd_history(cli, account)
+    elif cmd == 'transfer':
+        check_account(account)
+        if len(extra) < 2:
+            die(__doc__.strip(), 2)
+        return cmd_transfer(cli, account, extra[0], extra[1:])
     die(__doc__.strip(), 2)
 
 

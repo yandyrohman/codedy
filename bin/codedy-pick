@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Picker shown inside a terminal tab before a CLI starts.
 
-    codedy-pick OUT_FILE           Code (any account of any CLI) / Manage accounts / Plain terminal;
+    codedy-pick OUT_FILE           Code (any account of any CLI) / Manage accounts / Transfer chats /
+                                   Plain terminal;
                                    writes "CLI ACCOUNT" to OUT_FILE ("shell -" = plain terminal,
                                    ACCOUNT "new" = add an account, "login:ID" = sign in again)
     codedy-pick --manage OUT_FILE  the same, starting on Manage accounts
@@ -232,6 +233,7 @@ CLI_ORDER = ['claude', 'codex', 'gemini', 'opencode']
 HOME = [
     ('code', 'Code', 'Claude Code, Codex, Antigravity or OpenCode, with your accounts'),
     ('manage', 'Manage accounts', 'Add, rename, sign in again or remove accounts'),
+    ('transfer', 'Transfer chats', 'Copy chats from one account to another, on top of its history'),
     ('shell', 'Plain terminal', 'A normal shell, as you'),
 ]
 ACTIONS = [
@@ -241,13 +243,16 @@ ACTIONS = [
     ('remove', 'Remove', 'Sign out and forget this account'),
 ]
 ACCOUNT_HELPER = '/usr/local/bin/codedy-account'
+# Where each CLI lists its chats to continue one
+RESUME = {'claude': '/resume', 'codex': '/resume', 'gemini': '/resume', 'opencode': '/sessions'}
 INDENT = 7
 
 
 # Tab titles of the picker's screens (the Codedy terminal shows no busy spinner for these;
 # keep in step with CODEDY_PICKER_TITLES in terminal/src/ptyxis-tab.c)
 SCREEN_TITLES = {'home': 'New Terminal', 'code': 'Choose Account', 'manage': 'Manage Accounts',
-                 'account': 'Edit Account'}
+                 'account': 'Edit Account', 'tsource': 'Manage Accounts', 'chats': 'Manage Accounts',
+                 'tdest': 'Manage Accounts'}
 
 
 def set_tab_title(title):
@@ -261,9 +266,11 @@ def set_tab_title(title):
 
 
 class Picker:
-    """Screens: home (Code / Manage accounts / Plain terminal), every account to code with
-    ('code'), every account to manage plus "Add account" per CLI ('manage'), and what to do
-    with one account ('account'). Given a CLI, it starts on that CLI's accounts."""
+    """Screens: home (Code / Manage accounts / Transfer chats / Plain terminal), every account
+    to code with ('code'), every account to manage plus "Add account" per CLI ('manage'), what
+    to do with one account ('account'), and transferring chats: the account they come from
+    ('tsource'), its chats to tick ('chats'), the account they go to ('tdest').
+    Given a CLI, it starts on that CLI's accounts."""
 
     def __init__(self, screen, cli=None, start=None):
         self.screen = screen
@@ -274,6 +281,10 @@ class Picker:
         self.top = 0
         self.index = 0
         self.target = None
+        self.source = None           # (cli, account) chats are transferred from
+        self.chats = []
+        self.shared = False
+        self.selected = set()
         self.message = ''
         self.screen_name = 'home'
         if cli:
@@ -318,6 +329,13 @@ class Picker:
             return [key for key, _, _ in HOME]
         if self.screen_name == 'account':
             return [key for key, _, _ in ACTIONS]
+        if self.screen_name == 'chats':
+            return [chat['id'] for chat in self.chats]
+        if self.screen_name == 'tsource':
+            return [(cli, a['id']) for cli in CLI_ORDER for a in self.accounts(cli)]
+        if self.screen_name == 'tdest':
+            cli, source = self.source
+            return [(cli, a['id']) for a in self.accounts(cli) if a['id'] != source]
         items = []
         for cli in self.clis():
             items += [(cli, a['id']) for a in self.accounts(cli)
@@ -339,6 +357,16 @@ class Picker:
         self.index = min(index, len(items) - 1)
 
     def back(self):
+        if self.screen_name in ('chats', 'tdest'):
+            if self.screen_name == 'chats':
+                self.open_screen('tsource')
+                target = self.source
+            else:
+                self.open_screen('chats')
+                target = next((c['id'] for c in self.chats if c['id'] in self.selected), None)
+            items = self.items()
+            self.index = items.index(target) if target in items else 0
+            return True
         if self.screen_name == 'account':
             target = self.target
             self.open_screen('manage')
@@ -347,7 +375,7 @@ class Picker:
             return True
         if self.only or self.screen_name == 'home':
             return False
-        came_from = self.screen_name
+        came_from = 'transfer' if self.screen_name == 'tsource' else self.screen_name
         self.open_screen('home', [key for key, _, _ in HOME].index(came_from))
         return True
 
@@ -359,6 +387,9 @@ class Picker:
         self.mtime = status_mtime()
         if self.screen_name == 'account' and not self.account(*self.target):
             self.back()
+            return
+        if self.screen_name in ('chats', 'tdest') and not self.account(*self.source):
+            self.open_screen('tsource')
             return
         items = self.items()
         self.index = items.index(current) if current in items else min(self.index, len(items) - 1)
@@ -494,6 +525,8 @@ class Picker:
                 attr = curses.color_pair(3) if key == 'remove' else curses.A_DIM
                 out.append(self.marked(i, [self.heading(i, name), self.detail(i, about, attr)]))
             return out
+        if self.screen_name == 'chats':
+            return self.chat_blocks()
         last = self.prefs.get('last_pick')
         show_usage = self.screen_name == 'code'
         usage = {item: usage_lines(item[0], self.account(*item))
@@ -502,7 +535,7 @@ class Picker:
         previous_cli = None
         for i, (cli, account_id) in enumerate(items):
             lines = []
-            if cli != previous_cli and not self.only:
+            if cli != previous_cli and not self.only and self.screen_name != 'tdest':
                 lines.append([(2, CLI_NAMES[cli].upper(), curses.color_pair(4) | curses.A_BOLD)])
                 previous_cli = cli
             header = len(lines)
@@ -512,6 +545,8 @@ class Picker:
                 continue
             account = self.account(cli, account_id)
             extra = 'last used' if show_usage and last == [cli, account_id] else None
+            if self.screen_name == 'tsource' and (cli, account_id) == self.source:
+                extra = 'last chosen'
             lines.append(self.heading(i, title_of(cli, account, self.prefs), extra))
             detail = detail_of(cli, account, self.prefs,
                                usage_note=show_usage and not usage.get((cli, account_id)))
@@ -527,6 +562,24 @@ class Picker:
             out.append(self.marked(i, lines, header))
         return out
 
+    def chat_blocks(self):
+        """Every chat with a tick box; ticked ones in the accent colour."""
+        out = []
+        for i, chat in enumerate(self.chats):
+            ticked = chat['id'] in self.selected
+            selected = i == self.index
+            box = '[✓]' if ticked else '[ ]'
+            title = chat.get('title') or '(untitled)'
+            heading = [(INDENT, box, self.accent | curses.A_BOLD if ticked else curses.A_DIM),
+                       (INDENT + 4, title, curses.A_BOLD | (self.accent if selected or ticked else 0))]
+            where = chat.get('cwd') or ''
+            home = os.path.expanduser('~')
+            if where == home or where.startswith(home + '/'):
+                where = '~' + where[len(home):]
+            detail = ' · '.join(part for part in (where, ago(chat.get('updated'))) if part)
+            out.append(self.marked(i, [heading, [(INDENT + 4, detail, 0 if selected else curses.A_DIM)]]))
+        return out
+
     def draw(self):
         tab_title = SCREEN_TITLES.get(self.screen_name, 'New Terminal')
         if tab_title != getattr(self, 'tab_title', None):
@@ -536,7 +589,7 @@ class Picker:
         height, _ = self.screen.getmaxyx()
         if self.screen_name == 'home':
             title = greeting()
-            keys = '↑↓ move · Enter choose · 1-3 pick · d dashboard · q close'
+            keys = '↑↓ move · Enter choose · 1-4 pick · d dashboard · q close'
         elif self.screen_name == 'manage':
             title = 'Manage accounts'
             keys = '↑↓ move · Enter choose · Del remove · n rename · Esc back · q close'
@@ -544,6 +597,21 @@ class Picker:
             cli, account_id = self.target
             title = f'{CLI_NAMES[cli]} · {title_of(cli, self.account(cli, account_id), self.prefs)}'
             keys = '↑↓ move · Enter choose · Esc back · q close'
+        elif self.screen_name == 'tsource':
+            title = 'Transfer chats · from which account?'
+            keys = '↑↓ move · Enter choose · Esc back · q close'
+        elif self.screen_name == 'chats':
+            cli, account_id = self.source
+            name = title_of(cli, self.account(cli, account_id), self.prefs)
+            title = f'Transfer chats · {CLI_NAMES[cli]} · {name}'
+            count = f'{len(self.selected)} of {len(self.chats)} selected'
+            keys = ('↑↓ move · Space select · a all/none · Enter transfer '
+                    + ('selected' if self.selected else 'this one') + ' · Esc back · q close')
+        elif self.screen_name == 'tdest':
+            cli, _ = self.source
+            count = len(self.selected)
+            title = f'Transfer {count} chat{"s" if count != 1 else ""} · to which {CLI_NAMES[cli]} account?'
+            keys = '↑↓ move · Enter transfer · Esc back · q close'
         else:
             title = f'{CLI_NAMES[self.only]} · which account?' if self.only else 'Code · which account?'
             keys = ('↑↓ move · Enter open · 1-9 pick · '
@@ -565,6 +633,12 @@ class Picker:
                      + time.strftime(' %B · %H:%M', now), curses.A_DIM)
         if self.screen_name == 'code':
             self.put(2, 2, f'Usage updated {ago(self.status.get("updated_at"))}', curses.A_DIM)
+        elif self.screen_name == 'chats':
+            self.put(2, 2, count + (' · every account of this CLI already shares these chats; '
+                                    'transferring moves them to the top' if self.shared else ''),
+                     curses.A_DIM)
+        elif self.screen_name == 'tsource':
+            self.put(2, 2, 'Pick the account the chats are in now', curses.A_DIM)
         blocks = self.blocks()
         # Scroll so the selected choice stays visible
         area = max(1, height - top - 2)
@@ -572,6 +646,9 @@ class Picker:
         for b in blocks:
             starts.append(y)
             y += len(b) + 1
+        if not blocks:
+            blocks, starts = [[[(INDENT, 'Nothing here.', curses.A_DIM)]]], [0]
+            self.index = 0
         sel_start, sel_end = starts[self.index], starts[self.index] + len(blocks[self.index])
         if sel_start < self.top:
             self.top = sel_start
@@ -667,6 +744,90 @@ class Picker:
         self.message = f'Removed {name}.'
         return True
 
+    # ---- transferring chats ----
+
+    def helper(self, *args):
+        """Run codedy-account as root; sudo may ask for the password outside curses."""
+        command = ['sudo', '-n', ACCOUNT_HELPER, *args]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        if result.returncode != 0 and 'password' in result.stderr.lower():
+            curses.def_prog_mode()
+            curses.endwin()
+            print('\nCodedy needs root to read and copy the chats.')
+            ok = subprocess.run(['sudo', '-v'], check=False).returncode == 0
+            curses.reset_prog_mode()
+            self.screen.clear()
+            if ok:
+                result = subprocess.run(command, capture_output=True, text=True, check=False)
+        return result
+
+    def status_line(self, text):
+        height, width = self.screen.getmaxyx()
+        self.put(height - 2, 2, ' ' * (width - 4))
+        self.put(height - 2, 2, text, curses.color_pair(2))
+        self.screen.refresh()
+
+    def load_chats(self, item):
+        cli, account_id = item
+        self.status_line('Reading chats…')
+        result = self.helper('history', cli, account_id)
+        try:
+            data = json.loads(result.stdout)
+        except ValueError:
+            error = (result.stderr.strip().splitlines() or ['no answer'])[-1]
+            self.message = f'Could not read the chats: {error}'
+            return
+        if self.source != item:
+            self.selected = set()
+        self.source = item
+        self.chats = data.get('chats') or []
+        self.shared = bool(data.get('shared'))
+        self.selected &= {chat['id'] for chat in self.chats}
+        name = title_of(cli, self.account(cli, account_id), self.prefs)
+        if not self.chats:
+            self.message = f'{name} has no {CLI_NAMES[cli]} chats.'
+            return
+        self.open_screen('chats')
+
+    def go_to_target(self):
+        cli, _ = self.source
+        if not self.selected:
+            self.selected = {self.items()[self.index]}
+        if not [a for a in self.accounts(cli) if a['id'] != self.source[1]]:
+            self.message = f'Add another {CLI_NAMES[cli]} account first (Manage accounts).'
+            return
+        self.open_screen('tdest')
+
+    def transfer(self, item):
+        cli, target = item
+        name = title_of(cli, self.account(cli, target), self.prefs)
+        # Newest first, as listed: the newest ends up on top of the other account's history
+        ids = [chat['id'] for chat in self.chats if chat['id'] in self.selected]
+        count = f'{len(ids)} chat{"s" if len(ids) != 1 else ""}'
+        if not self.confirm(f'Copy {count} to {name}? They stay in this account too.'):
+            self.message = ''
+            return
+        self.status_line(f'Copying {count}…')
+        result = self.helper('transfer', cli, self.source[1], target, *ids)
+        try:
+            done = json.loads(result.stdout.strip().splitlines()[-1]).get('transferred', 0)
+        except (ValueError, IndexError, AttributeError):
+            done = 0
+        if not done:
+            error = (result.stderr.strip().splitlines() or ['nothing was copied'])[-1]
+            self.message = f'Could not transfer: {error}'
+            return
+        self.selected = set()
+        # Straight to that account, ready to open
+        self.only = None
+        self.open_screen('code')
+        items = self.items()
+        if item in items:
+            self.index = items.index(item)
+        done_text = f'{done} chat{"s" if done != 1 else ""}'
+        self.message = (f'{done_text} on top of {name}\'s history: Enter opens it, then '
+                        f'{RESUME[cli]}.')
+
     # ---- input ----
 
     def act(self, action):
@@ -689,13 +850,22 @@ class Picker:
         if self.screen_name == 'home':
             if item == 'shell':
                 return ('shell', '-')
-            self.open_screen(item)
+            self.open_screen('tsource' if item == 'transfer' else item)
             return None
         if self.screen_name == 'account':
             return self.act(item)
         if self.screen_name == 'manage' and item[1] != 'new':
             self.target = item
             self.open_screen('account')
+            return None
+        if self.screen_name == 'tsource':
+            self.load_chats(item)
+            return None
+        if self.screen_name == 'chats':
+            self.go_to_target()
+            return None
+        if self.screen_name == 'tdest':
+            self.transfer(item)
             return None
         return item
 
@@ -713,13 +883,31 @@ class Picker:
             items = self.items()
             item = items[self.index] if items else None
             result = None
+            if self.screen_name == 'chats' and items and key in (ord(' '), ord('a'), ord('r')):
+                if key == ord(' '):
+                    self.selected ^= {item}
+                    self.index = min(self.index + 1, len(items) - 1)
+                elif key == ord('a'):
+                    self.selected = set() if len(self.selected) == len(items) else set(items)
+                else:
+                    self.load_chats(self.source)
+                continue
+            if not items and key not in (27, ord('q'), curses.KEY_BACKSPACE, 127, curses.KEY_LEFT, ord('h')):
+                continue
             if key in (curses.KEY_UP, ord('k')):
                 self.index = (self.index - 1) % len(items)
             elif key in (curses.KEY_DOWN, ord('j'), 9):
                 self.index = (self.index + 1) % len(items)
             elif key in (10, 13, curses.KEY_ENTER, ord(' '), curses.KEY_RIGHT):
                 result = self.choose(item)
-            elif ord('1') <= key <= ord('9') and key - ord('1') < len(items):
+            elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+                step = max(1, (self.screen.getmaxyx()[0] - 6) // 3)
+                self.index = max(0, min(len(items) - 1,
+                                        self.index + (step if key == curses.KEY_NPAGE else -step)))
+            elif key in (curses.KEY_HOME, curses.KEY_END):
+                self.index = 0 if key == curses.KEY_HOME else len(items) - 1
+            elif ord('1') <= key <= ord('9') and key - ord('1') < len(items) \
+                    and self.screen_name != 'chats':
                 self.index = key - ord('1')
                 result = self.choose(items[self.index])
             elif key in (ord('a'), ord('+')) and self.only:

@@ -14,13 +14,17 @@ Clicking the app icon opens the terminal straight away: the first tab asks which
 ## Accounts
 
 Every CLI can have several accounts. Opening Codedy and opening a new tab show the same screen
-inside the tab, with three choices:
+inside the tab, with four choices:
 
 1. **Code**: every account of every CLI (Claude Code, Codex, Antigravity, OpenCode),
    grouped by CLI, with its usage bars. Pick one (↑↓ + Enter or 1–9) and the CLI starts.
 2. **Manage accounts**: every account, plus **Add … account** for each CLI (sign in in a private
    Chrome window, then it starts). Choose an account to open, rename, sign in again or remove it.
-3. **Plain terminal**: your normal shell.
+3. **Transfer chats**: pick an account, tick its chats (Space; `a` ticks all), Enter, then pick
+   another account of the same CLI. The chats are copied there and sit on top of its history
+   (`/resume`), ready to continue. Antigravity and OpenCode accounts already share every chat,
+   so there it only moves them to the top.
+4. **Plain terminal**: your normal shell.
 
 Esc goes back, `d` opens the dashboard and `q` closes the tab. Each tab shows the
 CLI as its title, with the account's email in small, dim text under it. The picker and the
